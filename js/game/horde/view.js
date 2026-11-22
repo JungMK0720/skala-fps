@@ -1285,7 +1285,7 @@ export function createHordeView(o) {
       const mesh = new THREE.Mesh(waveGeo, mat);
       mesh.name = 'horde:wave'; mesh.visible = false; mesh.renderOrder = 5;
       scene.add(mesh);
-      const w = { mesh, mat, on: false, local: false, stab: false, ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: -1, range: 0, stop: 0, dist: 0, wait: 0, age: 0, fade: -1, hits: 0, hit: [], exclude: -1, onHit: null, seed: 0 };
+      const w = { mesh, mat, on: false, local: false, stab: false, ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: -1, range: 0, stop: 0, dist: 0, wait: 0, age: 0, fade: -1, hits: 0, hit: [], exclude: [], onHit: null, seed: 0 };
       waves.push(w);
       return w;
     }
@@ -1301,7 +1301,7 @@ export function createHordeView(o) {
   }
 
   /**
-   * 검기 하나를 날린다. o = { origin:[x,y,z], dir:[x,y,z], range, local, kind:'wave'|'waveStab', exclude:'z12'|null, los(a,b), onHit(hit), delayMs? }
+   * 검기 하나를 날린다. o = { origin:[x,y,z], dir:[x,y,z], range, local, kind:'wave'|'waveStab', exclude:['z12', …]|null, los(a,b), onHit(hit), delayMs? }
    * HORDE.waveSpeed로 날아가 range나 벽(los가 false인 곳)에서 멈춘다. local이면 이번 프레임에 그린 좀비를 한 번씩, HORDE.waveMaxHits마리까지 맞히고
    * onHit({ id:'z12', dist(출발점에서 날아간 거리), point, boss })를 부른다(exclude는 건너뛴다). 남의 검기(local:false)는 보이기만 한다
    * → 날렸으면 true
@@ -1325,7 +1325,7 @@ export function createHordeView(o) {
     w.stop = w.los ? losReach(w.los, [ox, oy, oz], [dx, dy, dz], range) : range;
     w.dist = 0; w.age = 0; w.fade = -1; w.hits = 0; w.hit.length = 0;
     w.wait = Math.max(0, Number(o.delayMs) || 0);
-    w.exclude = o.exclude == null || o.exclude === '' ? -1 : zombieNumber(o.exclude);
+    w.exclude = Array.isArray(o.exclude) ? o.exclude.map(zombieNumber) : [];
     w.onHit = w.local && typeof o.onHit === 'function' ? o.onHit : null;
     w.seed = Math.random() * 100;
     // 방향: 모형의 -z를 진행 방향으로, x를 수평 오른쪽으로. 찌르기는 진행 방향을 축으로 90° 돌려 세운다
@@ -1346,7 +1346,7 @@ export function createHordeView(o) {
     const hl = Math.hypot(w.dx, w.dz);
     for (const z of rendered) {
       if (n >= candZ.length) break;
-      if (z.id === w.exclude || w.hit.includes(z.id)) continue;
+      if (w.exclude.includes(z.id) || w.hit.includes(z.id)) continue;
       // 검기는 앞으로만 날아간다: 출발점보다 뒤(옆 포함)에 선 좀비는 처음 겹쳐 있어도 맞지 않는다
       if (hl > 0.2 && ((z.x - w.ox) * w.dx + (z.z - w.oz) * w.dz) / hl <= 0) continue;
       const t = waveHitT(w.ox, w.oy, w.oz, w.dx, w.dy, w.dz, d0, d1, z, WAVE_R);
@@ -1468,15 +1468,20 @@ export function createHordeView(o) {
     return best;
   }
 
-  /** 칼: 눈 앞 사거리·원뿔 안에서 가장 가까운 좀비 → { id, part, dist, point } | null (벽 가림은 World가 본다) */
-  function melee(eye, fwd, range, arc, los) {
-    if (!active) return null;
+  /**
+   * 칼: 눈 앞 사거리·원뿔 안의 좀비 모두(광역) → [{ id, part, dist, point, boss }] 가까운·정면에 가까운 순. 없으면 [].
+   * 조준선이 곧장 닿은 좀비가 맨 앞이고(머리 판정 포함), 나머지는 원뿔 안 몸 판정이다(벽 가림은 los로 본다)
+   */
+  function meleeHits(eye, fwd, range, arc, los) {
+    if (!active) return [];
     const fl = Math.hypot(fwd[0], fwd[1], fwd[2]) || 1;
     const fx0 = fwd[0] / fl, fy0 = fwd[1] / fl, fz0 = fwd[2] / fl;
-    const hit = ray(eye, [fx0, fy0, fz0], range + 0.5, 1)[0];
-    if (hit && hit.dist <= range + 0.3 && (!los || los(eye, hit.point))) return hit;
-    let best = null, bestScore = Infinity;
+    const out = [];
+    const ray0 = ray(eye, [fx0, fy0, fz0], range + 0.5, 1)[0];
+    const first = ray0 && ray0.dist <= range + 0.3 && (!los || los(eye, ray0.point)) ? ray0 : null;
+    const scored = [];
     for (const z of rendered) {
+      if (first && first.id === 'z' + z.id) continue;
       const r = (z.low ? 0.45 : 0.32) * z.s;
       const top = z.y + (z.low ? 0.7 : 1.5) * z.s, bot = z.y + (z.low ? 0.1 : 0.5) * z.s;
       const cy = clamp(eye[1], bot, top);
@@ -1489,10 +1494,12 @@ export function createHordeView(o) {
       if (ang > arc + Math.atan2(r, Math.max(r, dist))) continue;
       const pt = [z.x, cy, z.z];
       if (los && !los(eye, pt)) continue;
-      const score = ang * 2 + surf;
-      if (score < bestScore) { bestScore = score; best = { id: 'z' + z.id, part: 'body', dist: Math.round(surf * 100) / 100, point: pt, boss: z.boss }; }
+      scored.push([ang * 2 + surf, { id: 'z' + z.id, part: 'body', dist: Math.round(surf * 100) / 100, point: pt, boss: z.boss }]);
     }
-    return best;
+    scored.sort((a, b) => a[0] - b[0]);
+    if (first) out.push(first);
+    for (const [, h] of scored) out.push(h);
+    return out;
   }
 
   /** 수류탄 피해 대상(발 위치·키). World의 수류탄 시스템이 엄폐와 거리로 피해를 정한다 */
@@ -1615,7 +1622,7 @@ export function createHordeView(o) {
   }
 
   return {
-    setActive, push, event, frame, ray, autoAim, melee, blastTargets, grabbed, touching, touchingZombie, touchingIds, zombieAt, wave, nearest, noteHit, damageNumber, forEachVisible, clear, dispose,
+    setActive, push, event, frame, ray, autoAim, meleeHits, blastTargets, grabbed, touching, touchingZombie, touchingIds, zombieAt, wave, nearest, noteHit, damageNumber, forEachVisible, clear, dispose,
     get active() { return active; },
     get count() { return rendered.length; },
     get delay() { return delay; },

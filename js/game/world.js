@@ -1596,10 +1596,12 @@ function buildWorld(ctx, opts) {
     const eye = player.getEye();
     const fwd = player.getAimDir();
     const zombie = mode === 'zombie';
-    // 좀비 모드: 사람은 모두 아군이라 좀비만 벤다(보스는 몸이 커서 사거리를 몸 크기만큼 더 본다)
-    const hit = zombie
-      ? horde.melee(eye, fwd, num(ev.range, 1.8), num(ev.arc, 0.6), worldLos)
-      : meleeTrace(map.world, eye, fwd, num(ev.range, 1.8), num(ev.arc, 0.6), targets(), local.id);
+    // 좀비 모드: 사람은 모두 아군이라 좀비만 벤다. 사거리·원뿔 안의 좀비는 모두 맞는다(광역, 보스는 몸이 커서 사거리를 몸 크기만큼 더 본다).
+    // 다른 모드는 가장 가까운 상대 하나만
+    const range = num(ev.range, 1.8), arc = num(ev.arc, 0.6);
+    const hits = zombie
+      ? horde.meleeHits(eye, fwd, range, arc, worldLos)
+      : [meleeTrace(map.world, eye, fwd, range, arc, targets(), local.id)].filter(Boolean);
     const def = getDef(ev.weaponId);
     const yasuo = zombie && ev.weaponId === 'ml_yasuo';
     const shotId = ++shotSeq;
@@ -1607,18 +1609,21 @@ function buildWorld(ctx, opts) {
       victimId: 'z0', part: ev.kind === 'stab' ? 'stab' : 'slash', weaponId: ev.weaponId,
       dist: 0, kind: 'yasuoSwing', t: performance.now(), shotId
     });
-    if (hit) {
-      if (zombie) horde.noteHit(hit.id);
+    if (hits.length) {
       if (def) play(def.hitSound);
-      fx.slashSpark(hit.point, [-fwd[0], -fwd[1], -fwd[2]]);
       protectUntil = 0;
+    }
+    const back = [-fwd[0], -fwd[1], -fwd[2]];
+    for (const hit of hits) {
+      if (zombie) horde.noteHit(hit.id);
+      fx.slashSpark(hit.point, back);
       emit('hitClaim', {
         victimId: hit.id, part: hit.part, weaponId: ev.weaponId, dist: hit.dist, kind: ev.kind === 'stab' ? 'stab' : 'slash',
         t: performance.now(), point: hit.point, origin: r3(eye), count: 1, shotId
       });
     }
-    // 좀비 물량 막기 '검기': 우클릭 찌르기에만 검기가 나간다. 좌클릭 베기는 칼 타격만 한다.
-    if (zombie && !yasuo && ev.kind === 'stab' && hordePerk.waveRange > 0) launchWave(ev, eye, fwd, hit ? hit.id : null, def);
+    // 좀비 물량 막기 '검기': 우클릭 찌르기에만 검기가 나간다. 좌클릭 베기는 칼 타격만 한다. 칼에 이미 맞은 좀비는 검기가 건너뛴다
+    if (zombie && !yasuo && ev.kind === 'stab' && hordePerk.waveRange > 0) launchWave(ev, eye, fwd, hits.map((h) => h.id), def);
   }
 
   /**

@@ -434,13 +434,23 @@ describe('검기·쓰러진 동료·좀비 찾기(view.js, three.js 대역)', ()
     assert.equal(v.autoAim(eye, forward, 30), null);
   });
 
+  test('칼(meleeHits): 사거리·원뿔 안의 좀비는 모두 맞고(광역), 조준선에 닿은 좀비가 맨 앞이며, 뒤·사거리 밖·벽 너머는 빠진다', () => {
+    const { v } = setup([zombie(1, 0, -1.4), zombie(2, 0.7, -1.2), zombie(3, -0.6, -1.3), zombie(4, 0, 1.2), zombie(5, 0, -6)]);
+    const eye = [0, 1.6, 0], fwd = [0, 0, -1];
+    const hits = v.meleeHits(eye, fwd, 1.8, 0.6);
+    assert.deepEqual(hits.map((h) => h.id).sort(), ['z1', 'z2', 'z3'], '앞쪽 셋 모두, 뒤(z4)와 6 m 밖(z5)은 빠진다');
+    assert.equal(hits[0].id, 'z1', '조준선에 곧장 닿은 좀비가 맨 앞');
+    assert.deepEqual(v.meleeHits(eye, fwd, 1.8, 0.6, (a, b) => b[0] > 0.3).map((h) => h.id), ['z2'], '벽(los false) 너머는 맞지 않는다');
+    assert.deepEqual(v.meleeHits(eye, [0, 0, 1], 0.2, 0.6), [], '아무도 없으면 빈 목록');
+  });
+
   test('내 검기: 지나가는 좀비 중 가장 가까운 한 마리만(exclude는 건너뛴다) 맞힌다', () => {
     const zs = [];
     for (let i = 1; i <= 8; i++) zs.push(zombie(i, 0, -(1 + 2 * i)));   // 3, 5, …, 17 m
     zs.push(zombie(20, 3, -6));                                         // 옆으로 비켜 선 좀비
     const { v, frame } = setup(zs);
     const hits = [];
-    assert.equal(v.wave({ origin: [0, 1.6, 0], dir: [0, 0, -2], range: 30, local: true, kind: 'wave', exclude: 'z1', onHit: (h) => hits.push(h) }), true);
+    assert.equal(v.wave({ origin: [0, 1.6, 0], dir: [0, 0, -2], range: 30, local: true, kind: 'wave', exclude: ['z1'], onHit: (h) => hits.push(h) }), true);
     assert.equal(v.stats.waves, 1);
     frame(90);
     assert.deepEqual(hits.map((h) => h.id), ['z2']);

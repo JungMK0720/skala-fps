@@ -1085,7 +1085,8 @@ export function createHorde(o = {}) {
     const yasuo = def.id === 'ml_yasuo';
     if (yasuo) {
       const sw = P.yasuoSwing;
-      if (P.offer || !sw || sw.id !== c.shotId || sw.hit || S.clock - sw.at > 1200 || (c.kind !== 'slash' && c.kind !== 'stab')) return [{ type: 'reject', reason: 'bad_swing' }];
+      // 칼은 광역이라 한 번 휘두르기로 여러 좀비를 맞힐 수 있다(질풍검 연속 적중은 휘두르기마다 한 번만 센다)
+      if (P.offer || !sw || sw.id !== c.shotId || S.clock - sw.at > 1200 || (c.kind !== 'slash' && c.kind !== 'stab')) return [{ type: 'reject', reason: 'bad_swing' }];
       const zp = Z.body.pos, op = sw.origin;
       const dx = zp[0] - op[0], dz = zp[2] - op[2], d = hyp2(dx, dz);
       const reach = Math.max(def.melee.slash.range, def.melee.stab.range) + MELEE_SLACK + (Z.boss ? 1.2 : 0);
@@ -1117,11 +1118,12 @@ export function createHorde(o = {}) {
     let crit = false;
     if (k.crit > 0 && rng() < k.crit) { crit = true; dmg *= 1.5 + k.critDmg; }
     const swordSwing = yasuo ? P.yasuoSwing : null;
+    const firstOfSwing = !!swordSwing && !swordSwing.hit;
     if (swordSwing) swordSwing.hit = true;
     const ev = [];
     if (crit) ev.push({ type: 'crit', by: P.id, z: Z.id, dmg: Math.max(1, Math.round(dmg)) });
     hurtZombie(Z, dmg, P, { head: hit.head, crit, kind: melee ? 'melee' : 'shot' }, ev);
-    if (swordSwing && P.alive && !swordSwing.finisher) {
+    if (firstOfSwing && P.alive && !swordSwing.finisher) {
       if (S.clock >= P.yasuoExpires) P.yasuoHits = 0;
       P.yasuoHits = Math.min(2, P.yasuoHits + 1);
       P.yasuoExpires = S.clock + YASUO_STACK_MS;
