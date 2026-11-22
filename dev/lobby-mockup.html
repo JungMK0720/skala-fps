@@ -53,8 +53,8 @@
       /* 게임 제목 로고(왼쪽 위, 상태 줄이 있던 칸부터): 여러 슈터 게임 제목을 참고했다
        *   작은 머리말 + 양옆 가는 선(배틀필드) · 두껍고 금속 광택이 도는 영문 낱말(콜 오브 듀티) · 낱말을 가로지르는 날카로운 사선(발로란트) ·
        *   모서리를 비스듬히 깎은 호박색 판에 찍은 '작전'(레프트 4 데드·백 4 블러드의 스텐실 판) · 맨 아래 작은 영문 줄 */
-      .lobby-brand { grid-row: 1 / 3; grid-column: 1 / 3; align-self: start; position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
-        margin-top: clamp(24px, 5vh, 56px); width: max-content; pointer-events: none; }
+      .lobby-brand { grid-row: 1 / 3; grid-column: 1 / 3; align-self: center; position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+        width: max-content; pointer-events: none; }
       .lobby-brand .lobby-kicker { display: flex; align-items: center; gap: 12px; font: 700 12px/1 var(--sk-mono); letter-spacing: .38em; color: var(--sk-text); opacity: .85; text-shadow: 0 2px 8px rgba(0, 0, 0, .9); }
       .lobby-brand .lobby-kicker::before, .lobby-brand .lobby-kicker::after { content: ''; width: 44px; height: 2px; background: var(--sk-accent); box-shadow: 0 0 8px rgba(232, 163, 61, .6); }
       .lobby-brand .sk-brand-title { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; transform: skewX(-8deg); transform-origin: left bottom; }
