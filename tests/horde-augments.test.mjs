@@ -578,3 +578,106 @@ describe('여덟 번째 요청 증강', () => {
     assert.deepEqual(['shield1', 'shield2', 'shield3', 'shield4'].map((id) => cardById(id).fx.shield), [30, 50, 80, 120]);
   });
 });
+
+describe('특수 무기 후속 증강 · 오버킬 · 화살비 · 치유 저격총(2026-11-23)', () => {
+  test('후속 증강은 그 특수 무기를 지금 들고 있을 때만 제안된다(나중에 다른 무기로 바꾸면 빠진다)', () => {
+    const ok = (id, taken) => cardAvailable(cardById(id), taken);
+    assert.equal(ok('flameReach', []), false);
+    assert.equal(ok('flameReach', ['flameGun']), true);
+    assert.equal(ok('flameReach', ['flameGun', 'railGun']), false, '주무기가 레일건으로 바뀌면 화염 후속 카드는 없다');
+    assert.equal(ok('zeusChain', ['zeus']), true);
+    assert.equal(ok('gravityHold', ['sideGravity']), true);
+    assert.equal(ok('gravityHold', ['sideGravity', 'sideGl']), false);
+    assert.equal(ok('rainMore', ['arrowRain', 'rainMore', 'rainMore']), false, '두 장까지');
+    for (let s = 0; s < 40; s++) {
+      const offer = makeOffer({ seed: s, playerId: 'p1', stage: 10, taken: [] });
+      assert.ok(!offer.some((id) => cardById(id).needs), offer.join(','));
+    }
+  });
+
+  test('화염 후속 증강: 갈래 +2 · 사거리 +30%는 화면(arsenal)과 방장 판정이 같이 늘어난다', () => {
+    const k = computePerks(['flameGun', 'flameFan', 'flameReach']);
+    const a = createArsenal({ primary: 'fl_horde', allowedSlots: [1] });
+    a.setMods(modsFromPerks(k));
+    let fire = null;
+    for (let i = 0; i < 120 && !fire; i++) fire = a.update(1 / 60, { fireDown: true }).find((e) => e.type === 'fire');
+    assert.equal(fire.pellets.length, WEAPONS.fl_horde.pellets + 2);
+    assert.ok(Math.abs(fire.maxRange - WEAPONS.fl_horde.maxRange * 1.3) < 1e-9);
+    const one = zombieHitDamage({ weaponId: 'fl_horde', part: 'body', dist: 3, kind: 'shot', count: 1 }, k, {}).dmg;
+    assert.equal(zombieHitDamage({ weaponId: 'fl_horde', part: 'body', dist: 3, kind: 'shot', count: 7 }, k, {}).dmg, one * 7, '늘어난 갈래만큼 맞을 수 있다');
+    const { d } = makeFlat({ p1: [0, 0, 0] }, ['flameGun', 'flameReach']);
+    const Z = alive(d)[0];
+    Z.hp = Z.maxHp = 1e6;
+    const far = d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'fl_horde', part: 'body', dist: 15, kind: 'shot', count: 1, shotId: 1 });
+    assert.equal(far.some((e) => e.type === 'reject'), false, '12 m를 넘어도 늘어난 사거리 안이면 받는다');
+  });
+
+  test('연쇄 번개는 방장 상한을 늘리고, 깊은 중력은 끌어당기는 시간을 늘린다', () => {
+    const run = (cards) => {
+      const { d } = makeFlat({ p1: [0, 0, 0] }, cards);
+      const zs = alive(d).slice(0, 3);
+      zs.forEach((Z) => { Z.hp = Z.maxHp = 1e6; });
+      const victims = Array.from({ length: 9 }, (_, i) => ({ id: 'z' + zs[i % zs.length].id, dmg: 100 }));
+      d.claimExplosion({ attackerId: 'p1', center: { x: 0, y: 0, z: 0 }, kind: 'bolt', victims });
+      return zs.reduce((s, Z) => s + Z.maxHp - Z.hp, 0);
+    };
+    assert.equal(run(['zeus']), 6 * 150);
+    assert.equal(run(['zeus', 'zeusChain']), 8 * 150);
+    const pull = (cards) => {
+      const { d } = makeFlat({ p1: [0, 0, 0] }, cards);
+      const Z = alive(d).find((z) => !z.boss);
+      d.claimExplosion({ attackerId: 'p1', center: { x: 5, y: 0, z: 0 }, kind: 'gravity', victims: [{ id: 'z' + Z.id, dmg: 100 }] });
+      return Z.pullUntil - d.internals.S.clock;
+    };
+    assert.ok(Math.abs(pull(['sideGravity', 'gravityHold']) - pull(['sideGravity']) * 1.5) < 1e-6);
+  });
+
+  test('오버킬: 총으로 잡고 남은 피해가 가까운 좀비로 튄다(칼·카드 없음은 튀지 않는다)', () => {
+    const left = (cards, weaponId, kind, dist = 3) => {
+      const { d } = makeFlat({ p1: [0, 0, 0] }, cards);
+      const [A, B] = alive(d);
+      A.hp = 10; B.hp = B.maxHp = 1e6;
+      A.body.pos[0] = dist; A.body.pos[2] = 0; B.body.pos[0] = dist + 2; B.body.pos[2] = 0; A.body.pos[1] = B.body.pos[1] = 0;
+      const ev = d.claimHit({ attackerId: 'p1', victimId: 'z' + A.id, weaponId, part: 'body', dist, kind, count: 1, shotId: 1 });
+      assert.equal(A.state, 'dead', JSON.stringify(ev));
+      return { dealt: B.maxHp - B.hp, full: zombieHitDamage({ weaponId, part: 'body', dist, kind, count: 1 }, computePerks(cards), {}).dmg };
+    };
+    const r = left(['overkill'], 'ar_std', 'shot');
+    assert.equal(r.dealt, Math.round(r.full) - 10);
+    assert.equal(left([], 'ar_std', 'shot').dealt, 0);
+    assert.equal(left(['overkill'], 'ml_knife', 'slash', 1.2).dealt, 0);
+  });
+
+  test('화살비: 카드가 있는 사람의 화살만, 화살 하나에 세 마리까지 60씩(수류탄 피해 증강은 받지 않는다)', () => {
+    assert.equal(nadeDamage(60, { nade: 1 }, false, 'arrow'), 60);
+    const shoot = (cards) => {
+      const { d } = makeFlat({ p1: [0, 0, 0] }, cards);
+      const zs = alive(d).slice(0, 4);
+      zs.forEach((Z) => { Z.hp = Z.maxHp = 1e6; });
+      d.claimExplosion({ attackerId: 'p1', center: { x: 10, y: 0, z: 0 }, kind: 'arrow', victims: zs.map((Z) => ({ id: 'z' + Z.id, dmg: 60 })) });
+      return zs.reduce((s, Z) => s + Z.maxHp - Z.hp, 0);
+    };
+    assert.equal(shoot([]), 0);
+    assert.equal(shoot(['arrowRain']), 3 * 60);
+  });
+
+  test('치유 저격총: 동료를 맞히면 그 부위 피해만큼 치유하고, 카드·발사 간격을 본다', () => {
+    const pos = { p1: [0, 0, 0], p2: [20, 0, 0] };
+    const d = createHorde({ players: [{ id: 'p1', name: 'A' }, { id: 'p2', name: 'B' }], world: null, nav: null, spawns: FAR_SPAWNS, seed: 3, getPositions: () => pos, rules: FLAT_RULES });
+    d.start();
+    runUntil(d, () => d.phase === 'wave', 2000);
+    const [P1, P2] = ['p1', 'p2'].map((id) => d.internals.players.get(id));
+    P1.cards = ['healRifle']; P1.perks = computePerks(P1.cards);
+    P2.hp = 10;
+    const heal = (part) => d.claimHeal({ attackerId: 'p1', victimId: 'p2', weaponId: 'sr_heal', part, dist: 20 });
+    const ev = heal('body');
+    assert.deepEqual(ev, [{ type: 'heal', by: 'p1', id: 'p2', amount: 40 }]);
+    assert.equal(P2.hp, 50);
+    assert.equal(heal('head')[0].reason, 'fire_rate', '0.8초 안에는 다시 받지 않는다');
+    step(d, Math.ceil(800 / STEP));
+    assert.equal(heal('head')[0].amount, 50, '머리 80이지만 최대 체력까지만');
+    P1.cards = []; P1.perks = computePerks([]);
+    step(d, Math.ceil(800 / STEP));
+    assert.equal(heal('body')[0].reason, 'bad_weapon');
+  });
+});
