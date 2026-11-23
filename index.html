@@ -91,6 +91,10 @@
 
     /* 로딩 · 오버레이 · 오류 */
     .core-loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: rgba(11,15,20,0.78); pointer-events: auto; }
+    /* 첫 화면: 스크립트를 받는 동안 바로 보이는 로딩 화면. main.js가 메뉴를 띄우면 흐려지며 사라진다(오류가 나도 지운다) */
+    .core-boot { position: absolute; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 16px; background: var(--sk-bg0); transition: opacity .35s ease-out; }
+    .core-boot.is-done { opacity: 0; pointer-events: none; }
+    .core-boot-text { font: 700 12px/1 var(--sk-mono); letter-spacing: .38em; color: var(--sk-muted); }
     .core-spinner { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--sk-line-hi); border-top-color: var(--sk-accent); animation: core-spin 0.9s linear infinite; }
     @keyframes core-spin { to { transform: rotate(360deg); } }
     .core-overlay { position: absolute; inset: 0; display: grid; place-content: center; padding: 16px; background: rgba(6,9,12,0.6); pointer-events: auto; cursor: pointer; }
@@ -158,8 +162,9 @@
   <div id="pc-app">
     <div id="pc-view"></div>
     <div id="pc-ui"></div>
+    <div id="pc-boot" class="core-boot" role="status" aria-label="Loading"><i class="core-spinner"></i><span class="core-boot-text" aria-hidden="true">LOADING</span></div>
   </div>
-  <noscript><p style="padding:24px">SKALA 작전을 실행하려면 JavaScript와 WebGL이 필요해요. / SKALA OPS needs JavaScript and WebGL.</p></noscript>
+  <noscript><style>.core-boot { display: none; }</style><p style="padding:24px">SKALA 작전을 실행하려면 JavaScript와 WebGL이 필요해요. / SKALA OPS needs JavaScript and WebGL.</p></noscript>
   <!-- 배포 설정: window.SKALA_CONFIG(Supabase 접속 정보) -->
   <script src="js/config.js"></script>
   <script type="module" src="js/main.js"></script>

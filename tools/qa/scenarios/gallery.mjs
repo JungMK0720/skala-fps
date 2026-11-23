@@ -245,7 +245,7 @@ export default {
     await page.waitFor('!!document.querySelector(".sk-sheet")', 3000, { label: '연습장 시트' });
     await see('practice-sheet', '.sk-sheet');
     await page.press('Escape');
-    await page.click('.sk-player-mypage');
+    await page.click('.sk-menu-btn--record');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지' });
     await see('mypage', '.sk-mypage');
     await page.click('.sk-mypage .sk-my-panelhead .sk-btn--sm');

@@ -1,14 +1,14 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 메인 메뉴 = 작전 지휘소(COMMAND). 맨 위 상태 줄(● 운영 중 // 서울 // 시각 Z, 게임 제목, 대원 이름, 포인트), 작전 레일(연습장·좀비 물량 막기·무기고·설정·조작법·기록·건의하기),
- *          대원 무대(.sk-operator-stage, game/lobby-battle.js가 전투 장면 캔버스를 붙인다), 요원 기록(전적), 출격 버튼(멀티플레이)을 둔다.
- *          넓은 화면(1101px~)에서는 무대가 메뉴 뒤 전체 배경이 되고, 제목은 왼쪽 위 큰 로고, 메뉴는 왼쪽 아래, 운영 상태는 오른쪽 아래로 간다(css/fps.css). 요원 기록 패널 대신 '기록' 버튼을 쓴다.
+ * Purpose: 메인 메뉴 = 작전 지휘소(COMMAND). 무대(.sk-operator-stage, game/lobby-battle.js가 휴게소 전투 장면 캔버스를 붙인다)가 메뉴 뒤 전체 배경이고,
+ *          왼쪽 위 게임 제목 로고, 오른쪽 위 대원 이름·포인트, 왼쪽 아래 출격 버튼(멀티플레이)과 레일(좀비 물량 막기·연습장·무기고·설정·조작법·기록·건의하기),
+ *          오른쪽 아래 운영 상태(● 운영 중 // 서울 // 시각 Z)를 둔다. 크기는 화면 폭을 따라 1920×1080 기준에서 함께 줄고 는다(css/fps.css).
  *          닉네임 입력은 없다. 처음 정하는 곳은 닉네임 게이트, 바꾸는 곳은 요원 기록부(마이페이지)다.
  *          좀비 물량 막기는 작은 시트에서 '같이 하기'(공개 좀비 방을 바로 만든다)와 '혼자 하기'(좀비 모드를 고른 연습장 시트) 중 하나를 고르고 [확인]을 누른다.
  *          건의하기: 이 기기에서 보낸 적이 있으면 5분에 한 번까지 내 건의를 읽어, 운영자의 새 답이 있으면 버튼에 표시를 켠다(ui/feedback.js).
  */
-import { h, svg, btn, setText, fmtPlayTime } from './dom.js';
+import { h, svg, btn, setText } from './dom.js';
 import { makeScreen, createModal, pointsBadge, sheet } from './parts.js';
 import { uiIcon } from './icons.js';
 import { createSettingsPanel } from './settings.js';
@@ -16,8 +16,8 @@ import { createControlsPanel } from './controls.js';
 import { createFeedbackPanel, readFeedbackLocal } from './feedback.js';
 import { latestReplyAt } from '../account/feedback.js';
 import { BRAND } from '../core/brand.js';
-import { AVATARS, DEFAULT_AVATAR, avatarById } from '../core/avatar-defs.js';
-import { t, loc, fmtNum } from '../core/i18n.js';
+import { DEFAULT_AVATAR, avatarById } from '../core/avatar-defs.js';
+import { t, loc } from '../core/i18n.js';
 
 const MULTI_SUB = t('menu.multiSub');
 // 레일 버튼의 설명은 한 줄 안에 들어가게 짧게 쓴다
@@ -44,19 +44,6 @@ function menuBtn(icon, label, sub, onClick, cls = '', en = '', lead = null) {
       subEl),
     en ? h('span', { class: 'sk-menu-en', text: en, 'aria-hidden': 'true' }) : null);
   return { el, subEl, iconBox };
-}
-
-/** 빈 무대의 원근 격자 바닥(소실점으로 모이는 선 + 멀수록 촘촘한 가로선). 캔버스를 붙이면 CSS가 숨긴다 */
-function stageFloor() {
-  const W = 1200;
-  const H = 360;
-  const vx = W / 2;
-  const vy = -260;
-  const d = [];
-  for (let x = -W; x <= W * 2; x += 80) d.push(`M${vx} ${vy} L${x} ${H}`);
-  for (let i = 1; i <= 12; i++) { const y = Math.round(H * (i / 12) ** 2); d.push(`M0 ${y} H${W}`); }
-  return svg('svg', { class: 'sk-cmd-floor', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'xMidYMax slice', 'aria-hidden': 'true', focusable: 'false' },
-    svg('path', { d: d.join(' ') }));
 }
 
 /** 출격 버튼 지구 아이콘 위에 같은 선(테두리·적도·경선)을 겹친 흐르는 점선(CSS .sk-globe-flow) */
@@ -125,21 +112,6 @@ function brandTitle(name) {
 export function zuluTime(date = new Date()) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}Z`;
-}
-
-/** 전적 → 요원 기록 칸 [이름, 값]. 경기가 없으면 승률은 '—' */
-export function dossierRows(stats) {
-  const s = stats || {};
-  const n = (k) => Math.max(0, Number(s[k]) || 0);
-  const matches = n('matches');
-  return [
-    [t('menu.statMatches'), fmtNum(n('matches'))],
-    [t('menu.statWinRate'), matches ? `${Math.round((n('wins') / matches) * 100)}%` : '—'],
-    ['K/D', (n('kills') / Math.max(1, n('deaths'))).toFixed(2)],
-    [t('menu.statKills'), fmtNum(n('kills'))],
-    [t('menu.statHeadshots'), fmtNum(n('headshots'))],
-    [t('menu.statPlayTime'), fmtPlayTime(n('secondsPlayed'))],
-  ];
 }
 
 export function createMenu(ctx) {
@@ -229,7 +201,7 @@ export function createMenu(ctx) {
   controlsBtn.iconBox.append(svg('svg', { viewBox: '0 0 24 24', class: 'sk-keys-lit', 'aria-hidden': 'true', focusable: 'false' },
     ...KEYS_LIT.map(([x, y, width, height]) => svg('rect', { x, y, width, height, rx: 0.4,
       style: `--t:${(0.8 + Math.random() * 0.9).toFixed(2)}s;--d:${(-Math.random() * 1.5).toFixed(2)}s` }))));
-  // 기록: 넓은 화면에서 숨기는 요원 기록 패널 대신 요원 기록부(마이페이지)를 연다
+  // 기록: 요원 기록부(마이페이지, 전적·닉네임·장비)를 연다
   const recordBtn = menuBtn('file', t('menu.record'), t('menu.recordSub'), () => start('menu:mypage'), 'sk-menu-btn--sub sk-menu-btn--record', 'RECORD');
   recordBtn.iconBox.replaceChildren(folderIcon());
   const feedbackBtn = menuBtn('mail', t('menu.feedback'), FEEDBACK_SUB, () => {
@@ -238,24 +210,9 @@ export function createMenu(ctx) {
   }, 'sk-menu-btn--sub sk-menu-btn--feedback', 'COMMS');
   const multiNote = h('p', { class: 'sk-menu-note', role: 'status' });
 
-  // ---------- 무대: game/lobby-battle.js가 전투 장면 캔버스를 operatorStage에 붙인다 ----------
-  const stageName = h('b', { class: 'sk-cmd-stage-name' });
-  const stageUnit = h('span', { class: 'sk-cmd-stage-unit sk-mono' });
-  const operatorStage = h('div', { class: 'sk-operator-stage', 'data-operator-stage': '', 'aria-hidden': 'true' },
-    stageFloor(), h('i', { class: 'sk-cmd-plinth' }), h('i', { class: 'sk-cmd-scan' }));
-  const stage = h('div', { class: 'sk-cmd-stage sk-frame' },
-    operatorStage,
-    h('p', { class: 'sk-kicker sk-cmd-stage-tag', text: 'OPERATOR PREVIEW' }),
-    h('div', { class: 'sk-cmd-stage-label' }, stageUnit, stageName));
-
-  // ---------- 오른쪽 요원 기록: 전적(계정이 있을 때) ----------
-  const dossierList = h('dl', { class: 'sk-cmd-stats' });
-  const dossierEmpty = h('p', { class: 'sk-note', text: t('menu.dossierEmpty') });
-  const myPageBtn = btn([uiIcon('file'), h('span', { text: t('menu.myPage') })], () => start('menu:mypage'), 'sk-player-mypage');
-  const dossier = h('aside', { class: 'sk-cmd-dossier sk-steel', 'aria-label': t('menu.dossier') },
-    h('p', { class: 'sk-kicker', text: 'DOSSIER' }),
-    h('h2', { class: 'sk-cmd-h2', text: t('menu.dossier') }),
-    dossierList, dossierEmpty, myPageBtn);
+  // ---------- 무대: game/lobby-battle.js가 전투 장면 캔버스를 operatorStage에 붙인다(마지막 생존자 = data-avatar) ----------
+  const operatorStage = h('div', { class: 'sk-operator-stage', 'data-operator-stage': '', 'aria-hidden': 'true' });
+  const stage = h('div', { class: 'sk-cmd-stage' }, operatorStage);
 
   // 운영자의 새 답 표시
   let replyCheckAt = 0;
@@ -294,26 +251,11 @@ export function createMenu(ctx) {
           h('p', { class: 'sk-kicker sk-kicker-dim', text: 'SUPPORT' }),
           shopBtn.el, settingsBtn.el, controlsBtn.el, recordBtn.el, feedbackBtn.el)),
       stage,
-      dossier,
       multiNote),
     modal.el);
 
   let clockTimer = null;
   const tick = () => { const now = new Date(); setText(clock, zuluTime(now)); clock.setAttribute('datetime', now.toISOString()); };
-
-  function renderDossier(profile) {
-    dossierEmpty.hidden = !!profile;
-    dossierList.hidden = !profile;
-    if (profile) {
-      dossierList.replaceChildren(...dossierRows(profile.stats).map(([k, v]) => h('div', { class: 'sk-cmd-stat' }, h('dt', { text: k }), h('dd', { class: 'sk-mono', text: v }))));
-    }
-    const a = ctx.account;
-    const av = avatarById(a && a.loadout && a.loadout.avatar) || avatarById(DEFAULT_AVATAR);
-    const idx = Math.max(0, AVATARS.findIndex((x) => x.id === av.id));
-    setText(stageName, loc(av, 'name'));
-    setText(stageUnit, `UNIT ${String(idx + 1).padStart(2, '0')}`);
-    operatorStage.dataset.avatar = av.id;
-  }
 
   /** 왜 멀티플레이를 못 쓰는지. 빈 문자열이면 쓸 수 있다. 문자열이 아닌 참이면 사유 없이 끈다. */
   function multiBlock(p) {
@@ -328,8 +270,8 @@ export function createMenu(ctx) {
     setText(nameText, ctx.playerName);
     points.el.hidden = !profile;
     if (profile) points.set(profile.points);
-    renderDossier(profile);
-    myPageBtn.hidden = !ctx.account;
+    const a = ctx.account;
+    operatorStage.dataset.avatar = (avatarById(a && a.loadout && a.loadout.avatar) || avatarById(DEFAULT_AVATAR)).id;
     recordBtn.el.hidden = !ctx.account;
     shopBtn.el.hidden = !ctx.account;
     // 건의는 온라인 서버로만 간다
@@ -353,7 +295,7 @@ export function createMenu(ctx) {
     onShow: () => { tick(); if (clockTimer == null) clockTimer = ctx.every(tick, CLOCK_MS); },
     onHide: () => { modal.close(); if (clockTimer != null) { ctx.cancel(clockTimer); clockTimer = null; } },
   });
-  /** 가운데 3D 대원 무대. 3D 미리 보기를 붙이는 쪽이 이 요소 안에 캔버스를 넣는다(크기는 CSS가 정한다) */
+  /** 배경 무대. game/lobby-battle.js가 이 요소 안에 캔버스를 넣는다(크기는 CSS가 정한다) */
   screen.operatorStage = operatorStage;
   return screen;
 }

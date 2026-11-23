@@ -55,7 +55,7 @@ export default {
     await page.waitFor('__qa.ui.isVisible("menu")', 5000, { label: '메뉴' });
     t.check((await page.eval('__qa.ctx.account.loadout.melee')) === 'ml_knife', '처음 칼은 호크빌 나이프다');
     t.check(await page.eval(`__qa.ctx.account.isOwned('ml_knife') && !__qa.ctx.account.isOwned('ml_katana') && !__qa.ctx.account.isOwned('ml_gurkha') && !__qa.ctx.account.isOwned('ml_tanto')`), '나머지 칼은 사야 한다');
-    await page.click('.sk-player-mypage');
+    await page.click('.sk-menu-btn--record');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지' });
     await page.click('.sk-mypage .sk-my-panelhead .sk-btn--sm');
     await page.waitFor('__qa.ui.isVisible("shop")', 3000, { label: '상점' });

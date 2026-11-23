@@ -17,7 +17,6 @@
 import { createUI } from '../ui/index.js';
 import { WEAPONS } from '../weapons/defs.js';
 import { createAvatarPortraits } from '../engine/avatars.js';
-import { createLobbyBattle } from './lobby-battle.js';
 import { createWorld, setWorldContext } from './world.js';
 import { createPractice, createPracticeSetup } from './practice.js';
 import { wirePlatform } from '../platform/wire.js';
@@ -175,12 +174,19 @@ export async function install(ctx) {
     ui.setAvatarArt(art);
     portraits.ready.then(() => ui.setAvatarArt(art), () => { /* 모델 오류는 맵 불러오기가 화면에 알린다 */ });
   }
-  // 작전 지휘소 무대(넓은 화면에서는 메뉴 뒤 전체 배경): 휴게소 맵의 전투 장면을 전용 렌더러로 되풀이한다. 마지막 생존자는 메뉴 캡션과 같은 data-avatar를 따라간다
-  let stageBattle = null, stageGone = false;
-  if (ctx.renderer && typeof ui.operatorStage === 'function') {
-    createLobbyBattle({ container: ui.operatorStage(), settings: ctx.settings, preferLow: !!(ctx.flags && ctx.flags.touch), team: 'owner' })
-      .then((b) => { if (stageGone) b.stop(); else stageBattle = b; },
-        (err) => console.warn('[lobby-battle] 배경 장면을 띄우지 못해 빈 무대를 그대로 둔다', err && err.message));
+  // 작전 지휘소 배경: 휴게소 맵의 전투 장면을 전용 렌더러로 되풀이한다(마지막 생존자 = 메뉴의 data-avatar).
+  // 맵·모델을 만드는 데 시간이 걸리므로 메뉴가 처음 그려진 다음에 모듈을 받아 시작한다(그동안은 어두운 무대, 준비되면 캔버스가 흐려지며 나타난다)
+  let stageBattle = null, stageGone = false, stageStarted = false;
+  function startStageBattle() {
+    if (stageStarted || !ctx.renderer || typeof ui.operatorStage !== 'function') return;
+    stageStarted = true;
+    requestAnimationFrame(() => setTimeout(() => {
+      if (stageGone) return;
+      import('./lobby-battle.js')
+        .then((m) => m.createLobbyBattle({ container: ui.operatorStage(), settings: ctx.settings, preferLow: !!(ctx.flags && ctx.flags.touch), team: 'owner' }))
+        .then((b) => { if (stageGone) b.stop(); else stageBattle = b; },
+          (err) => console.warn('[lobby-battle] 배경 장면을 띄우지 못해 빈 무대를 그대로 둔다', err && err.message));
+    }, 0));
   }
   const world = await createWorld({ ctx, ui });
   const practice = createPractice({ ctx, world, ui });
@@ -209,6 +215,7 @@ export async function install(ctx) {
     ui.show('menu', { name: ctx.session.name });
     gate.sync();
     takeAccountNotice();   // 돌아온 결제·로그인 결과가 남아 있으면 지금 보여 준다
+    startStageBattle();
   }
   function onScreenChange(e) {
     if (!e || e.to !== 'menu') return;

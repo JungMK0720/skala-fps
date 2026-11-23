@@ -42,7 +42,7 @@ export default {
     t.check(!/빠른 시작/.test(await textOf(page, '.sk-menu-nav')), '빠른 시작 버튼이 없다');
 
     t.setSection('마이페이지: 이름 변경');
-    await page.click('.sk-player-mypage');
+    await page.click('.sk-menu-btn--record');
     await page.waitFor('__qa.ui.isVisible("mypage") && !__qa.ui.isVisible("menu")', 3000, { label: '마이페이지' });
     t.check((await textOf(page, '.sk-my-name')) === NICK, '지금 닉네임');
     await retype(page, '#sk-my-nick', 'a');
@@ -126,7 +126,7 @@ export default {
       screen: 'menu', settings: LOW_QUALITY,
       profile: { nickname: NICK, points: 1234, createdAt: 1, stats: { kills: 10, deaths: 4, headshots: 3, halfShots: 2, knifeKills: 1, matches: 5, wins: 2, secondsPlayed: 750 }, secrets: { alley: { alley_watertower: { name: '물탱크 옥상', at: 5 } } } }
     });
-    await page.click('.sk-player-mypage');
+    await page.click('.sk-menu-btn--record');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지' });
     const grid = await page.eval(`Object.fromEntries([...document.querySelectorAll('.sk-my-stats .sk-my-stat')].map((c) => [c.querySelector('dt').textContent, c.querySelector('dd').textContent]))`);
     t.check(grid['킬'] === '10' && grid['데스'] === '4' && grid['K/D'] === '2.50' && grid['헤드샷'] === '3' && grid['반샷'] === '2' && grid['칼 킬'] === '1' && grid['경기'] === '5' && grid['승'] === '2', '전적 값', grid);
@@ -141,7 +141,7 @@ export default {
     await page.waitFor('__qa.ui.isVisible("menu")', 3000, { label: 'Esc로 메뉴' });
 
     t.setSection('데이터 초기화');
-    await page.click('.sk-player-mypage');
+    await page.click('.sk-menu-btn--record');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지' });
     await page.click('.sk-my-resetbtn');
     await page.waitFor(`!document.querySelector('.sk-mypage .sk-my-resetbox').hidden`, 2000, { label: '확인 상자' });
@@ -424,7 +424,7 @@ export default {
     await page.click('.sk-shop .sk-btn--ghost');
     await page.waitFor('__qa.ui.isVisible("menu")', 3000, { label: '메뉴로' });
 
-    await page.click('.sk-player-mypage');
+    await page.click('.sk-menu-btn--record');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지' });
     t.check((await textOf(page, '.sk-my-avname')) === scout.name, '마이페이지에 지금 캐릭터', await textOf(page, '.sk-my-avname'));
     t.check(await page.eval(`!document.querySelector('.sk-my-avatar .sk-av-img').hidden`), '마이페이지 초상');

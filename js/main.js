@@ -74,7 +74,16 @@ const nextFrame = () => new Promise((res) => {
   setTimeout(fin, 60);
 });
 
+/** 첫 로딩 화면(index.html #pc-boot)을 흐리며 지운다 */
+function hideBoot() {
+  const boot = document.getElementById('pc-boot');
+  if (!boot || boot.classList.contains('is-done')) return;
+  boot.classList.add('is-done');
+  setTimeout(() => boot.remove(), 400);
+}
+
 function fatal(msg, err) {
+  hideBoot();
   console.error('[skalafps]', msg, err || '');
   const ui = document.getElementById('pc-ui') || document.body;
   const box = document.createElement('div');
@@ -504,6 +513,7 @@ async function boot() {
   loop.start();
   bus.emit('app:ready', { ctx });
   await machine.set('menu');
+  hideBoot();
   platformReady.then(() => platform.loadingStop());
   if (FLAGS.sandbox) await machine.set('sandbox', { mapId: FLAGS.sandbox });
   return ctx;

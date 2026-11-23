@@ -261,7 +261,7 @@ export function createUI(rootEl, options = {}) {
     hide,
     update,
     isVisible: (name) => !!(screens[name] && screens[name].visible),
-    /** 메뉴(작전 지휘소) 가운데 3D 대원 무대 요소(.sk-operator-stage). 3D 미리 보기 캔버스를 이 안에 붙인다 */
+    /** 메뉴(작전 지휘소) 배경 무대 요소(.sk-operator-stage). game/lobby-battle.js가 전투 장면 캔버스를 이 안에 붙인다 */
     operatorStage: () => screens.menu.operatorStage,
     needsCursor: () => cursorNeeded,
     /** 포커스가 UI 텍스트 입력칸에 있는가(엔진 키 처리 무시용) */

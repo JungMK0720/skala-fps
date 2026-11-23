@@ -383,7 +383,7 @@ export default {
       await page.waitFor(`document.querySelector('.sk-menu .sk-modal').hidden`, 3000, { label: '터치로 조작법 닫힘' });
 
       t.setSection(`${phone.id}: 마이페이지`);
-      await tap(page, '.sk-player-mypage');
+      await tap(page, '.sk-menu-btn--record');
       await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '터치로 마이페이지' });
       await see('mypage', '.sk-mypage');
       await swipe(page, '.sk-mypage', 0, 500);

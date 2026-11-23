@@ -156,8 +156,16 @@ export async function createLobbyBattle({ container, settings = null, preferLow 
   R.setTheme(map.theme);
   const border = R.scene.getObjectByName('map-border');   // 맵 끝 빗금 벽은 게임용이라 감춘다
   if (border) border.visible = false;
-  R.camera.fov = 50;
-  R.camera.updateProjectionMatrix();
+  /** 가로 기준 화각: 16:9에서 세로 50°인 가로 폭을 어느 화면비에서나 지킨다(좁은 화면은 위아래가 더 보이고, 넓은 화면은 조금 당겨진다) */
+  const HALF_W = Math.tan(THREE.MathUtils.degToRad(25)) * (16 / 9);
+  let fovAspect = 0;
+  function fitFov() {
+    if (R.camera.aspect === fovAspect) return;
+    fovAspect = R.camera.aspect;
+    R.camera.fov = Math.min(80, Math.max(35, THREE.MathUtils.radToDeg(2 * Math.atan(HALF_W / fovAspect))));
+    R.camera.updateProjectionMatrix();
+  }
+  fitFov();
   const baseExposure = R.three.toneMappingExposure;
   R.three.toneMappingExposure = 0;
   /** 발밑 바닥 높이: 지금 높이보다 조금 위에서 아래로 찾는다(계단은 한 칸씩 오르고, 끝에서 걸어 나가면 아래로 떨어진다) */
@@ -899,7 +907,7 @@ export async function createLobbyBattle({ container, settings = null, preferLow 
   }
 
   /* ---------- 한 프레임 ---------- */
-  let raf = 0, last = performance.now(), pushAcc = 0, t = 0, stopped = false;
+  let raf = 0, last = performance.now(), pushAcc = 0, t = 0, stopped = false, live = false;
   reset(last);
   /** 무대가 화면에 보이고 탭도 보일 때만 그린다. 멈췄다 다시 돌 때 그동안의 시간은 건너뛴다 */
   let onScreen = true;
@@ -975,8 +983,10 @@ export async function createLobbyBattle({ container, settings = null, preferLow 
     map.update(dt, t, 1);
     placeCamera(dt);
     R.setShadowFocus(camAt.x, 0, camAt.z);
+    fitFov();
     R.update(dt);
     R.render();
+    if (!live) { live = true; R.domElement.classList.add('is-live'); }   // 첫 장면이 그려진 뒤 캔버스가 흐려지며 나타난다(css/fps.css)
   }
   survivorsCenter(camAt);
   const io = typeof IntersectionObserver === 'function'
