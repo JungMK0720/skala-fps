@@ -1240,10 +1240,11 @@ const WEAPON_TABLE = {
   // 반경·화살 수는 후속 증강(rainWide·rainMore)이 늘린다.
   ar_rain: gun({
     id: 'ar_rain', slot: 1, kind: 'launcher', category: 'launcher', fire: 'semi', price: 0, zombieOnly: true, cardOnly: true, infiniteAmmo: true,
-    name: '화살비', nameEn: 'Arrow Rain', short: 'RAIN', role: '광역 화살',
+    name: '화살비', nameEn: 'Arrow Rain', short: 'RAIN', role: '광역 화살', roleEn: 'Area Arrows',
     icon: '🏹', color: '#c8a26a', sound: 'knife_slash', fxKind: 'pistol',
-    tagline: '조준한 자리에 하늘에서 화살이 쏟아진다.',
+    tagline: '조준한 자리에 하늘에서 화살이 쏟아진다.', taglineEn: 'Arrows pour from the sky where you aim.',
     desc: '조준한 곳에 반경 4 m 원을 그리고, 잠시 뒤 하늘에서 화살 10발이 원 안에 흩어져 떨어진다. 화살마다 떨어진 자리의 좀비에게 60. 예비 탄약이 무제한이다.',
+    descEn: 'Marks a 4 m circle where you aim; moments later 10 arrows fall from the sky across it. Each arrow deals 60 to zombies where it lands. Unlimited reserve ammo.',
     bars: { power: 70, rate: 30, accuracy: 60, mobility: 92 },
     damage: { head: 0, body: 0, legs: 0, hand: 0, foot: 0 },
     falloff: null, maxRange: 80,
@@ -1258,10 +1259,11 @@ const WEAPON_TABLE = {
   // 치유 저격총(요청 2026-11-23, 증강 healRifle 전용 주무기): 좀비에게는 약하고, 동료를 맞히면 그 피해만큼 동료를 치유한다(director.js claimHeal).
   sr_heal: gun({
     id: 'sr_heal', slot: 1, kind: 'sniper', category: 'sniper', fire: 'semi', price: 0, zombieOnly: true, cardOnly: true, heal: true,
-    name: 'HL-2 치유 저격총', nameEn: 'HL-2 Biotic Rifle', short: 'HL-2', role: '동료 치유',
+    name: 'HL-2 치유 저격총', nameEn: 'HL-2 Biotic Rifle', short: 'HL-2', role: '동료 치유', roleEn: 'Team Heal',
     icon: '💉', color: '#7cffb4', sound: 'sniper', fxKind: 'rail',
-    tagline: '동료를 쏘면 그만큼 낫는다.',
+    tagline: '동료를 쏘면 그만큼 낫는다.', taglineEn: 'Shoot a teammate to heal them.',
     desc: '치유 탄을 쏜다. 좀비에게는 몸 40 · 머리 80으로 약하지만, 동료를 맞히면 그 부위 피해만큼 동료 체력을 채운다.',
+    descEn: 'Fires healing rounds. Weak against zombies (body 40 · head 80), but hitting a teammate heals them by that part\'s damage.',
     bars: { power: 30, rate: 45, accuracy: 92, mobility: 80 },
     damage: { head: 80, body: 40, legs: 30, hand: 25, foot: 25 },
     falloff: null, maxRange: 300,

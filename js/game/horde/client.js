@@ -333,8 +333,8 @@ export function createHordeClient(o) {
       case 'crit': onCrit(ev); break;
       case 'heal':
         // 치유 저격총: 나를 낫게 했거나 내가 동료를 낫게 했을 때
-        if (H && String(ev.id) === meId && ev.amount > 0) H.callout(`💚 ${nameOf(String(ev.by)) || '동료'}님이 체력 +${ev.amount} 치유`);
-        else if (H && String(ev.by) === meId && ev.amount > 0) H.callout(`💚 ${nameOf(String(ev.id)) || '동료'} 체력 +${ev.amount}`);
+        if (H && String(ev.id) === meId && ev.amount > 0) H.callout(t('horde.c.healedBy', { name: nameOf(String(ev.by)), amount: ev.amount }));
+        else if (H && String(ev.by) === meId && ev.amount > 0) H.callout(t('horde.c.healed', { name: nameOf(String(ev.id)), amount: ev.amount }));
         break;
       case 'yasuo':
         W('hordeEvent', ev);

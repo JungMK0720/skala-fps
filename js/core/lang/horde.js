@@ -51,6 +51,8 @@ export default {
   'horde.c.stunned': ['💫 기절!', '💫 Stunned!'],
   'horde.c.grabbed': ['🪝 그랩에 끌려가요!', '🪝 You\'re being dragged!'],
   'horde.c.cursed': ['🧪 저주! {secs}초 동안 회복 불가', '🧪 Cursed! No healing for {secs}s'],
+  'horde.c.healedBy': ['💚 {name} 치유 +{amount}', '💚 Healed by {name} +{amount}'],
+  'horde.c.healed': ['💚 {name} 체력 +{amount}', '💚 {name} +{amount} HP'],
   'horde.c.burned': ['🔥 화상! {secs}초 동안 지속 피해', '🔥 Burning! Damage over {secs}s'],
   'horde.c.second': ['두 번째 기회!', 'Second Chance!'],
   'horde.c.secondSub': ['쓰러질 피해를 버텼어요', 'You survived a lethal hit'],
