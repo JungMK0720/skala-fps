@@ -390,6 +390,7 @@ export function createHordeView(o) {
       case 'splat': if (fx && fx.impact) fx.impact(p, [0, 1, 0], 'grass'); play('acid_splash', { pos: p }); break;
       case 'decoy': fxAnims.push({ kind: 'ring', pos: p, r: 2.2, at: performance.now(), dur: 600, color: 0x5ee8ff }); break;
       case 'decoyEnd': fxAnims.push({ kind: 'ring', pos: p, r: 1.8, at: performance.now(), dur: 500, color: 0x9ff4ff }); break;
+      case 'overkill': fxAnims.push({ kind: 'ring', pos: p, r: 1.3, at: performance.now(), dur: 360, color: 0xff5a3c }); break;
       default: break;
     }
   }

@@ -39,7 +39,9 @@ export function modsFromPerks(k, frenzyStacks = 0) {
     // 보조무기 마스터: 보조무기만 연사 2배 · 탄창 2배
     sideFire: k.sideMaster > 0 ? 2 : 1, sideMag: k.sideMaster > 0 ? 2 : 1,
     // 근력팔: 던진 뒤 딜레이 ×(1 − throwCut), 최소 10%
-    throwRecover: Math.max(0.1, 1 - (k.throwCut || 0))
+    throwRecover: Math.max(0.1, 1 - (k.throwCut || 0)),
+    // 화염 방사기 후속 증강: 갈래 +, 사거리 ×
+    flamePellets: Math.round(k.flamePellets || 0), flameRange: 1 + (k.flameRange || 0)
   };
 }
 
@@ -204,7 +206,9 @@ export function createHordeClient(o) {
       nadeRadiusOf: (owner) => { const k = perksOf(owner); return 1 + ((k && k.nadeRadius) || 0); },
       // C4 수류탄(좀비에 붙는다)과 검기 거리. 남의 칼질에도 검기를 그리려고 다른 사람의 검기 거리도 넘긴다
       sticky: perks.stickyNade > 0, waveRange: perks.wave || 0, autoAim: perks.autoAim > 0, sideOnly: perks.sideMaster > 0,
-      waveRangeOf: (owner) => ((perksOf(owner) || {}).wave || 0)
+      waveRangeOf: (owner) => ((perksOf(owner) || {}).wave || 0),
+      // 그 사람의 능력치(남의 번개 튕김·중력 시간·화살비 크기를 화면에 같게 그린다)
+      perksOf: (owner) => perksOf(owner) || null
     });
   }
 
@@ -327,6 +331,11 @@ export function createHordeClient(o) {
       case 'reroll': if (String(ev.id) === meId) W('sound', 'card_shuffle'); break;
       case 'loot': onLoot(ev); break;
       case 'crit': onCrit(ev); break;
+      case 'heal':
+        // 치유 저격총: 나를 낫게 했거나 내가 동료를 낫게 했을 때
+        if (H && String(ev.id) === meId && ev.amount > 0) H.callout(`💚 ${nameOf(String(ev.by)) || '동료'}님이 체력 +${ev.amount} 치유`);
+        else if (H && String(ev.by) === meId && ev.amount > 0) H.callout(`💚 ${nameOf(String(ev.id)) || '동료'} 체력 +${ev.amount}`);
+        break;
       case 'yasuo':
         W('hordeEvent', ev);
         if (String(ev.by) === meId && ev.kind === 'shockwave' && H) H.callout(t('horde.c.yasuoWave'));

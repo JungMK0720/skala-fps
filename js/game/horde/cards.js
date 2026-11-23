@@ -84,7 +84,15 @@ export const PERK_BASE = Object.freeze({
   airDmg: 0,       // H  점프로 떠 있는 동안 주는 피해 +배율(5 = +500%)
   autoAim: 0,      // C  총을 쏠 때 앞쪽 조준 원뿔 안의 좀비 몸통을 자동 조준
   sideMaster: 0,   // HC 1이면 주무기를 못 쓰고 보조무기 연사 2배 · 피해 +500% · 탄창 2배
-  throwCut: 0      // C  투척무기를 던진 뒤 딜레이 −비율(근력팔, 0.9까지)
+  throwCut: 0,     // C  투척무기를 던진 뒤 딜레이 −비율(근력팔, 0.9까지)
+  overkill: 0,     // H  총으로 처치하고 남은 피해의 비율이 가까운 좀비로 튄다(오버킬)
+  // 특수 무기 후속 증강(그 무기를 들고 있을 때만 제안된다, 카드 needs)
+  flameRange: 0,   // HC 화염 방사기 사거리 +%
+  flamePellets: 0, // HC 화염 방사기 갈래 +
+  zeusBounce: 0,   // HC 제우스의 번개가 튀는 횟수 +
+  gravityTime: 0,  // HC 중력건이 끌어당기는 시간 +%
+  rainRadius: 0,   // HC 화살비 반경 +%
+  rainArrows: 0    // HC 화살비 화살 수 +
 });
 
 /* ------------------------------------------------------------------ 카드 표 (바꾸면 docs/AUGMENTS.md도 고친다) */
@@ -223,7 +231,19 @@ const ADDED = [
   { key: 'yasuoSword', name: t('horde.card.yasuoSword'), icon: '💨', tier: 'legend', max: 1, minStage: 3,
     instant: { melee: 'ml_yasuo' }, desc: t('horde.cardDesc.yasuoSword') },
   // 근력팔(요청 2026-11-20): 투척무기(수류탄·도끼)를 던진 뒤 딜레이 −45%. 두 장까지(−90%)
-  { key: 'strongArm', name: t('horde.card.strongArm'), icon: '💪', tier: 'rare', max: 2, fx: { throwCut: 0.45 }, desc: t('horde.cardDesc.strongArm') }
+  { key: 'strongArm', name: t('horde.card.strongArm'), icon: '💪', tier: 'rare', max: 2, fx: { throwCut: 0.45 }, desc: t('horde.cardDesc.strongArm') },
+  // 요청 2026-11-23: 오버킬 · 화살비 · 치유 저격총, 그리고 특수 무기를 들고 있을 때만 나오는 후속 증강(needs = 지금 든 무기 id)
+  { key: 'overkill', name: t('horde.card.overkill'), icon: '💥', tier: 'epic', max: 1, fx: { overkill: 1 }, desc: t('horde.cardDesc.overkill') },
+  { key: 'arrowRain', name: t('horde.card.arrowRain'), icon: '🏹', tier: 'legend', max: 1, minStage: 3,
+    instant: { primary: 'ar_rain' }, desc: t('horde.cardDesc.arrowRain') },
+  { key: 'healRifle', name: t('horde.card.healRifle'), icon: '💉', tier: 'legend', max: 1, minStage: 3,
+    instant: { primary: 'sr_heal' }, desc: t('horde.cardDesc.healRifle') },
+  { key: 'flameReach', name: t('horde.card.flameReach'), icon: '🔥', tier: 'epic', w: 3, max: 2, needs: 'fl_horde', fx: { flameRange: 0.3 }, desc: t('horde.cardDesc.flameReach') },
+  { key: 'flameFan', name: t('horde.card.flameFan'), icon: '🎇', tier: 'epic', w: 3, max: 2, needs: 'fl_horde', fx: { flamePellets: 2 }, desc: t('horde.cardDesc.flameFan') },
+  { key: 'zeusChain', name: t('horde.card.zeusChain'), icon: '⚡', tier: 'epic', w: 3, max: 2, needs: 'zs_bolt', fx: { zeusBounce: 2 }, desc: t('horde.cardDesc.zeusChain') },
+  { key: 'gravityHold', name: t('horde.card.gravityHold'), icon: '🕳️', tier: 'epic', w: 3, max: 2, needs: 'gv_gun', fx: { gravityTime: 0.5 }, desc: t('horde.cardDesc.gravityHold') },
+  { key: 'rainWide', name: t('horde.card.rainWide'), icon: '🎯', tier: 'epic', w: 3, max: 2, needs: 'ar_rain', fx: { rainRadius: 0.35 }, desc: t('horde.cardDesc.rainWide') },
+  { key: 'rainMore', name: t('horde.card.rainMore'), icon: '🏹', tier: 'epic', w: 3, max: 2, needs: 'ar_rain', fx: { rainArrows: 5 }, desc: t('horde.cardDesc.rainMore') }
 ];
 
 /** 묶음 하나 → 카드 네 장(I 일반 · II 희귀 · III 영웅 · IV 전설, minTier가 있으면 그 등급부터) */
@@ -249,7 +269,7 @@ function familyCards(f) {
 function specialCard(s) {
   const card = {
     id: s.key, family: s.key, name: s.name, icon: s.icon, tier: s.tier, fx: { ...(s.fx || {}) }, desc: s.desc,
-    max: s.max || null, minStage: s.minStage || 1, instant: s.instant || null, special: true, w: s.w || 1
+    max: s.max || null, minStage: s.minStage || 1, instant: s.instant || null, special: true, w: s.w || 1, needs: s.needs || null
   };
   if (s.retired) card.retired = true;
   if (s.nade) { nadeUp(card); card.desc = t('horde.cardDescNade', { desc: s.desc, nadeUp: NADE_UP }); }
@@ -309,9 +329,27 @@ export function perkMaxHp(stats, base = 100) {
   return Math.max(20, Math.round((base + (s.maxHp || 0)) * (1 + (s.maxHpPct || 0))));
 }
 
-/** 이 카드를 더 고를 수 있는가: 고를 수 있는 횟수(max)만 본다. 능력치에는 상한이 없다 */
+/** 고른 카드로 바뀐 지금 무기 { primary, side, melee }(나중에 고른 카드가 이긴다). 바뀌지 않은 칸은 null */
+export function cardWeapons(taken = []) {
+  const out = { primary: null, side: null, melee: null };
+  for (const id of taken) {
+    const c = cardById(id);
+    const i = c && c.instant;
+    if (!i) continue;
+    if (i.primary) out.primary = i.primary;
+    if (i.side) out.side = i.side;
+    if (i.melee) out.melee = i.melee;
+  }
+  return out;
+}
+
+/** 이 카드를 더 고를 수 있는가: 고를 수 있는 횟수(max)와, 특수 무기 후속 카드는 그 무기를 지금 들고 있는가를 본다. 능력치에는 상한이 없다 */
 export function cardAvailable(card, taken = []) {
   if (!card) return false;
+  if (card.needs) {
+    const w = cardWeapons(taken);
+    if (w.primary !== card.needs && w.side !== card.needs && w.melee !== card.needs) return false;
+  }
   if (!card.max) return true;
   let n = 0;
   for (const id of taken) if (id === card.id) n++;
@@ -394,7 +432,9 @@ export function perkSummary(stats) {
   add(t('horde.perk.iframe'), s.iframe, (v) => t('horde.perkVal.sec', { v: fx(v) })); add(t('horde.perk.noKnock'), s.noKnock, () => t('horde.perkVal.none'));
   add('C4', s.stickyNade, () => t('horde.perkVal.sticky')); add(t('horde.perk.wave'), s.wave, (v) => `${fx(v)} m`); add(t('horde.perk.autoAim'), s.autoAim, () => t('horde.perkVal.autoAim'));
   add(t('horde.perk.reloadCut'), s.reloadCut, (v) => (v >= 1 ? t('horde.perkVal.instant') : `−${Math.round(v * 100)}%`)); add(t('horde.perk.guard'), s.guard, (v) => `−${Math.round(v * 100)}%`);
-  add(t('horde.perk.airDmg'), s.airDmg, (v) => `+${Math.round(v * 100)}%`);
+  add(t('horde.perk.airDmg'), s.airDmg, (v) => `+${Math.round(v * 100)}%`); add(t('horde.perk.overkill'), s.overkill, () => t('horde.perkVal.overkill'));
+  add(t('horde.perk.flameRange'), s.flameRange, plus); add(t('horde.perk.flamePellets'), s.flamePellets, (v) => `+${v}`); add(t('horde.perk.zeusBounce'), s.zeusBounce, (v) => `+${v}`);
+  add(t('horde.perk.gravityTime'), s.gravityTime, plus); add(t('horde.perk.rainRadius'), s.rainRadius, plus); add(t('horde.perk.rainArrows'), s.rainArrows, (v) => `+${v}`);
   add(t('horde.perk.sideMaster'), s.sideMaster, () => t('horde.perkVal.sideMaster'));
   add(t('horde.perk.reactive'), s.reactive, (v) => t('horde.perkVal.every', { v: fx(1 / v) }));
   return rows;

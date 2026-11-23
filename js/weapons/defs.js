@@ -1235,6 +1235,43 @@ const WEAPON_TABLE = {
     drawTime: 0.5, moveMul: 1.0,
     spread: null, recoil: null, zoom: null,
   },
+  // 화살비(요청 2026-11-23, 증강 arrowRain 전용 주무기): 조준한 곳(벽·바닥·좀비)에 원을 그리고 하늘에서 화살이 떨어진다.
+  // 판정은 world.js arrowVolley(화살마다 떨어진 자리 0.9 m 안의 좀비), 방장은 director.js claimExplosion 'arrow'(카드·화살 하나당 3마리).
+  // 반경·화살 수는 후속 증강(rainWide·rainMore)이 늘린다.
+  ar_rain: gun({
+    id: 'ar_rain', slot: 1, kind: 'launcher', category: 'launcher', fire: 'semi', price: 0, zombieOnly: true, cardOnly: true, infiniteAmmo: true,
+    name: '화살비', nameEn: 'Arrow Rain', short: 'RAIN', role: '광역 화살',
+    icon: '🏹', color: '#c8a26a', sound: 'knife_slash', fxKind: 'pistol',
+    tagline: '조준한 자리에 하늘에서 화살이 쏟아진다.',
+    desc: '조준한 곳에 반경 4 m 원을 그리고, 잠시 뒤 하늘에서 화살 10발이 원 안에 흩어져 떨어진다. 화살마다 떨어진 자리의 좀비에게 60. 예비 탄약이 무제한이다.',
+    bars: { power: 70, rate: 30, accuracy: 60, mobility: 92 },
+    damage: { head: 0, body: 0, legs: 0, hand: 0, foot: 0 },
+    falloff: null, maxRange: 80,
+    rpm: 50, fireInterval: 1.2,
+    mag: 6, reserve: Infinity, reload: 1.6, reloadEmpty: 1.6,
+    drawTime: 0.5, moveMul: 1.0,
+    spread: { hip: 0.2, move: 0.5, air: 1, bloomPerShot: 0, bloomMax: 0, bloomDecay: 6, max: 2 },
+    recoil: { pattern: [[0, 0.8]], loopFrom: 0, adsMul: 1, maxPitch: 3, maxYaw: 1, recoverDelay: 0.08, recoverRate: 9, patternRecover: 10 },
+    zoom: null,
+    rain: { radius: 4, arrows: 10, dmg: 60, hitR: 0.9, delayMs: 450, spreadMs: 500, height: 14 },
+  }),
+  // 치유 저격총(요청 2026-11-23, 증강 healRifle 전용 주무기): 좀비에게는 약하고, 동료를 맞히면 그 피해만큼 동료를 치유한다(director.js claimHeal).
+  sr_heal: gun({
+    id: 'sr_heal', slot: 1, kind: 'sniper', category: 'sniper', fire: 'semi', price: 0, zombieOnly: true, cardOnly: true, heal: true,
+    name: 'HL-2 치유 저격총', nameEn: 'HL-2 Biotic Rifle', short: 'HL-2', role: '동료 치유',
+    icon: '💉', color: '#7cffb4', sound: 'sniper', fxKind: 'rail',
+    tagline: '동료를 쏘면 그만큼 낫는다.',
+    desc: '치유 탄을 쏜다. 좀비에게는 몸 40 · 머리 80으로 약하지만, 동료를 맞히면 그 부위 피해만큼 동료 체력을 채운다.',
+    bars: { power: 30, rate: 45, accuracy: 92, mobility: 80 },
+    damage: { head: 80, body: 40, legs: 30, hand: 25, foot: 25 },
+    falloff: null, maxRange: 300,
+    rpm: 75, fireInterval: 0.8,
+    mag: 10, reserve: 40, reload: 2.2, reloadEmpty: 2.6,
+    drawTime: 0.55, moveMul: 0.95,
+    spread: { hip: 2.5, ads: 0, move: 1.2, adsMove: 0.6, air: 3, adsAir: 3, bloomPerShot: 0, bloomMax: 0, bloomDecay: 0, max: 8 },
+    recoil: { pattern: [[0.1, 1.6]], loopFrom: 0, adsMul: 0.7, maxPitch: 4, maxYaw: 1.5, recoverDelay: 0.06, recoverRate: 8, patternRecover: 10 },
+    zoom: { mag: 2.5, inTime: 0.14, outTime: 0.1, accurateAt: 0.5, overlay: 'scope', hideViewmodelAt: 0.9, moveMul: 0.85, unzoomOnFire: false },
+  }),
 };
 
 function deepFreeze(o) {

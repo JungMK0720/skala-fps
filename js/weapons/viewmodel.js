@@ -33,7 +33,7 @@ export const VIEWMODEL_LAYER = 30;
 /** 모형을 가진 무기 id(DESIGN 3.2 표 순서) */
 export const VIEWMODEL_IDS = Object.freeze([
   'ar_std', 'ar_rapid', 'ar_line', 'ar_burst', 'dm_mark', 'sm_vx3', 'sg_bx12', 'sg_pump', 'sg_double', 'sg_auto', 'sm_uzi_dual', 'mg_minigun',
-  'sr_bolt', 'sr_twin', 'sr_swift', 'sr_heavy', 'mg_m249', 'fl_horde', 'rg_horde', 'zs_bolt', 'pt_std', 'pt_magnum', 'sg_shorty', 'pn_air', 'sk_stake', 'th_axe',
+  'sr_bolt', 'sr_twin', 'sr_swift', 'sr_heavy', 'mg_m249', 'fl_horde', 'rg_horde', 'zs_bolt', 'ar_rain', 'sr_heal', 'pt_std', 'pt_magnum', 'sg_shorty', 'pn_air', 'sk_stake', 'th_axe',
   'ml_knife', 'ml_tanto', 'ml_gurkha', 'ml_katana', 'ml_yasuo', 'ml_case', 'ml_saw', 'gr_frag', 'gr_smoke', 'gr_flash',
 ]);
 
@@ -2684,6 +2684,95 @@ export function createViewmodel(camera, opts = {}) {
     };
   }
 
+  // 화살비: 중앙 손잡이와 두 개의 재귀형 활대, 캠·현·장전된 화살. 화살만 발사 직후 숨겼다가 다시 건다.
+  function buildArRain() {
+    const g = new THREE.Group();
+    const parts = {};
+    const wood = paint(0x805a38, { rough: 0.68, metal: 0.06 });
+    const limb = paint(0xc8a26a, { rough: 0.42, metal: 0.28 });
+    const metal = paint(0x383e3b, { rough: 0.34, metal: 0.66 });
+    const string = paint(0xe9d8b4, { rough: 0.84, metal: 0 });
+    const feather = paint(0x8daaa1, { rough: 0.9, metal: 0 });
+    // 활대는 전방으로 휘었다가 양 끝에서 현 쪽으로 되돌아오는 형태.
+    for (const side of [-1, 1]) {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, side * 0.025, -0.24),
+        new THREE.Vector3(0, side * 0.16, -0.295),
+        new THREE.Vector3(0, side * 0.29, -0.2),
+        new THREE.Vector3(0, side * 0.36, -0.045),
+        new THREE.Vector3(0, side * 0.375, 0.015),
+      ]);
+      add(new THREE.TubeGeometry(curve, 20, 0.011, 8, false), limb, g);
+      const cam = cyl(0.018, 0.018, 0.014, metal, g, 'x', 0, side * 0.375, 0.015);
+      cam.userData.vmOrder = 1;
+      cyl(0.005, 0.005, 0.017, limb, g, 'x', 0, side * 0.375, 0.015);
+      box(0.017, 0.035, 0.065, metal, g, 0, side * 0.24, -0.245);
+    }
+    cyl(0.016, 0.018, 0.14, wood, g, 'y', 0, 0, -0.24);
+    for (const y of [-0.06, 0.06]) box(0.034, 0.017, 0.046, metal, g, 0, y, -0.24);
+    cyl(0.002, 0.002, 0.75, string, g, 'y', 0, 0, 0.017);
+    // 열린 화살통과 예비 화살의 깃이 화면 오른쪽에서 보인다.
+    cyl(0.032, 0.026, 0.22, wood, g, 'y', 0.135, -0.14, 0.16);
+    cyl(0.034, 0.034, 0.014, metal, g, 'y', 0.135, -0.03, 0.16);
+    for (const [x, z] of [[0.122, 0.15], [0.143, 0.155], [0.135, 0.174]]) {
+      cyl(0.003, 0.003, 0.14, limb, g, 'y', x, 0.004, z);
+      box(0.012, 0.037, 0.004, feather, g, x, 0.054, z);
+    }
+    const arrow = new THREE.Group();
+    g.add(arrow);
+    cyl(0.0035, 0.0035, 0.67, wood, arrow, 'z', 0, 0.012, -0.28);
+    const head = new THREE.ConeGeometry(0.012, 0.038, 6);
+    head.rotateX(-Math.PI / 2);
+    add(head, metal, arrow, 0, 0.012, -0.635);
+    for (const side of [-1, 1]) box(0.002, 0.021, 0.055, feather, arrow, side * 0.008, 0.012, 0.018);
+    parts.arrow = arrow;
+    const muzzle = new THREE.Object3D();
+    muzzle.position.set(0, 0.012, -0.655);
+    g.add(muzzle);
+    return {
+      g, parts, muzzle,
+      arms: {
+        R: makeArm('R', [0, 0, -0.24], [0, 1, 0], [1, 0, 0], 0.018),
+        L: makeArm('L', [0, 0.012, 0.025], [0, 0, 1], [-1, 0, 0], 0.016),
+      },
+      hip: [0.16, -0.18, -0.39], hipRot: [0, -0.06, 0.04],
+      ads: null, kick: { z: -0.035, pitch: -0.12, roll: 0.015 }, flash: 0,
+      reloadFn: drawReload,
+      feed: { part: arrow, dur: 0.42, hide: 0.2, off: [0, -0.045, 0.09] },
+    };
+  }
+
+  // HL-2: 밝은 세라믹 외장, 청록 조준경과 노출된 녹색 치유액 바이알.
+  function buildSrHeal() {
+    const m = buildSniper({
+      id: 'sr_heal', body: 0xe7f4ef, accent: 0x42b6ac, fore: 0.22, barrel: 0.32, barrelR: 0.0085,
+      brake: 'slim', stock: 'thumb', optic: 'slim', scopeY: 0.068, bipod: null,
+      mag: { w: 0.033, h: 0.058, d: 0.085 },
+      hip: [0.15, -0.16, -0.34], adsZ: -0.28,
+      kick: { z: 0.04, pitch: 0.085, roll: 0.015 }, flash: 0,
+    });
+    const g = m.g;
+    const white = paint(0xf5fff9, { rough: 0.32, metal: 0.3 });
+    const teal = paint(0x269e99, { rough: 0.3, metal: 0.5, glow: 0.16 });
+    const serum = paint(0x7cffb4, { rough: 0.18, metal: 0.05, glow: 1.4 });
+    const glass = new THREE.MeshStandardMaterial({
+      color: 0xb5ffe0, roughness: 0.08, metalness: 0.08, transparent: true, opacity: 0.32,
+      depthWrite: false, side: THREE.DoubleSide, fog: false,
+    });
+    owned.mats.add(glass);
+    // 측면 주입액: 발광 코어와 반투명 보호관, 끝단 고정 링.
+    cyl(0.010, 0.010, 0.16, serum, g, 'z', 0.043, 0.006, -0.092);
+    cyl(0.015, 0.015, 0.17, glass, g, 'z', 0.043, 0.006, -0.092).userData.vmOrder = 2;
+    for (const z of [-0.18, -0.004]) cyl(0.018, 0.018, 0.014, teal, g, 'z', 0.043, 0.006, z);
+    box(0.012, 0.025, 0.2, white, g, -0.024, 0.041, -0.25);
+    box(0.009, 0.011, 0.18, teal, g, -0.024, 0.055, -0.25);
+    // 조준경의 전면 링과 치유액 주입선.
+    cyl(0.02, 0.02, 0.012, teal, g, 'z', 0, 0.068, -0.211);
+    cyl(0.014, 0.014, 0.002, serum, g, 'z', 0, 0.068, -0.219);
+    box(0.004, 0.01, 0.21, serum, g, 0.029, -0.019, -0.31);
+    return m;
+  }
+
   // ── 모형 등록 ───────────────────────────────────────────────
   const BUILDERS = {
     ar_std: () => buildRifle({
@@ -2733,6 +2822,8 @@ export function createViewmodel(camera, opts = {}) {
     fl_horde: buildFlHorde,
     rg_horde: buildRgHorde,
     zs_bolt: buildZsBolt,
+    ar_rain: buildArRain,
+    sr_heal: buildSrHeal,
     pt_std: buildPtStd,
     pt_magnum: buildPtMagnum,
     sg_shorty: () => buildSgDouble({

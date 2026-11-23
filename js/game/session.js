@@ -1683,6 +1683,11 @@ export function createSession(options = {}) {
         publishReal(hm.m.claimSwordSwing({ attackerId: from, weaponId: e.weaponId, kind: e.kind, shotId: e.shotId }));
         return;
       }
+      // 치유 저격총: 동료를 맞힌 주장은 피해 대신 치유(방장 claimHeal이 카드·간격·거리를 본다)
+      if (e.kind === 'heal') {
+        publishReal(hm.m.claimHeal({ attackerId: from, victimId: e.victimId, weaponId: e.weaponId, part: e.part, dist: e.dist }));
+        return;
+      }
       if (!zombieIdOf(e.victimId)) return;   // 이 모드에는 사람끼리 주는 피해가 없다
       publishReal(hm.m.claimHit({ attackerId: from, victimId: e.victimId, weaponId: e.weaponId, part: e.part, dist: e.dist, kind: e.kind, count: e.count, shotId: e.shotId }));
       return;

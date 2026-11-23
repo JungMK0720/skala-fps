@@ -219,7 +219,7 @@ function buildWorld(ctx, opts) {
   const wellDummy = new THREE.Object3D();
   const wellAxis = new THREE.Vector3(0, 0, 1), wellDir = new THREE.Vector3();
   const wells = [];
-  function addWell(c) {
+  function addWell(c, ms = WELL_MS) {
     while (wells.length >= MAX_WELLS) removeWell(wells[0]);
     const group = new THREE.Group();
     group.position.set(c[0], c[1] + 0.6, c[2]);
@@ -235,7 +235,7 @@ function buildWorld(ctx, opts) {
       const a = Math.random() * Math.PI * 2, y = (Math.random() * 2 - 1) * 0.45, h = Math.sqrt(1 - y * y);
       dirs[i * 4] = Math.cos(a) * h; dirs[i * 4 + 1] = y; dirs[i * 4 + 2] = Math.sin(a) * h; dirs[i * 4 + 3] = Math.random();
     }
-    wells.push({ group, core, halo, streaks, dirs, t0: performance.now() });
+    wells.push({ group, core, halo, streaks, dirs, t0: performance.now(), dur: ms });
   }
   function removeWell(w) {
     R.scene.remove(w.group);
@@ -246,7 +246,7 @@ function buildWorld(ctx, opts) {
   function drawWells(now) {
     for (let j = wells.length - 1; j >= 0; j--) {
       const w = wells[j];
-      const u = (now - w.t0) / WELL_MS;
+      const u = (now - w.t0) / w.dur;
       if (u >= 1) { removeWell(w); continue; }
       const fade = Math.min(1, u * 6, (1 - u) * 5);   // 빨리 열리고 끝에서 닫힌다
       w.core.scale.setScalar(0.5 * fade + 0.01);
@@ -267,6 +267,89 @@ function buildWorld(ctx, opts) {
       w.streaks.instanceMatrix.needsUpdate = true;
     }
   }
+  // 화살비(좀비 모드 증강 주무기 ar_rain): 조준한 자리에 원을 그리고 하늘에서 화살이 떨어진다. 화살은 InstancedMesh 하나(그리기 호출 하나),
+  // 원은 작은 고리 풀. 수류탄처럼 모든 화면이 화살비를 재현하고 떨어진 자리의 좀비를 재서 화살마다 'explosion'(kind 'arrow')을 낸다(방장 화면 것만 쓰인다)
+  const ARROW_FALL_MS = 320, ARROW_STUCK_MS = 1200, MAX_VOLLEYS = 8, MAX_ARROWS = 320, ARROW_HIT_CAP = 3;
+  const arrowGeo = new THREE.BoxGeometry(0.035, 0.95, 0.035);
+  const arrowMat = new THREE.MeshBasicMaterial({ color: 0xe8d2a8, fog: true });
+  const arrowMesh = new THREE.InstancedMesh(arrowGeo, arrowMat, MAX_ARROWS);
+  arrowMesh.name = 'world:arrows'; arrowMesh.frustumCulled = false; arrowMesh.count = 0;
+  R.scene.add(arrowMesh);
+  const rainRingGeo = new THREE.RingGeometry(0.93, 1, 48);
+  rainRingGeo.rotateX(-Math.PI / 2);
+  const rainRings = [];
+  const arrowDummy = new THREE.Object3D();
+  const volleys = [];
+  /** 화살비 하나: c = 원의 가운데(바닥), o = { owner, local, radius, arrows, rain(defs rain) } */
+  function addVolley(c, o) {
+    if (!map || !Array.isArray(c) || !c.every(Number.isFinite)) return;
+    while (volleys.length >= MAX_VOLLEYS) removeVolley(volleys[0]);
+    const rain = o.rain, now = performance.now();
+    const r = clamp(num(o.radius, rain.radius), 0.5, 20), n = clamp(Math.round(num(o.arrows, rain.arrows)), 1, 40);
+    const arrows = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, d = r * Math.sqrt(Math.random());
+      const x = c[0] + Math.cos(a) * d, z = c[2] + Math.sin(a) * d;
+      const g = getGroundY(map.world, x, z, c[1] + 3);
+      arrows.push({ x, z, gy: Number.isFinite(g) ? g : c[1], at: now + rain.delayMs + Math.random() * rain.spreadMs, hit: false });
+    }
+    let ring = rainRings.find((m) => !m.visible);
+    if (!ring) {
+      ring = new THREE.Mesh(rainRingGeo, new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      ring.name = 'world:rain-ring';
+      R.scene.add(ring);
+      rainRings.push(ring);
+    }
+    ring.visible = true;
+    ring.position.set(c[0], c[1] + 0.06, c[2]);
+    ring.scale.setScalar(r);
+    const end = Math.max(...arrows.map((x) => x.at));
+    volleys.push({ owner: o.owner, local: !!o.local, rain, arrows, ring, end, t0: now });
+  }
+  function removeVolley(v) {
+    v.ring.visible = false;
+    volleys.splice(volleys.indexOf(v), 1);
+  }
+  function clearVolleys() { while (volleys.length) removeVolley(volleys[0]); arrowMesh.count = 0; }
+  /** 화살을 떨어뜨리고 그린다. 내 화살은 땅에 닿는 순간 그 자리의 좀비(화살 하나에 ARROW_HIT_CAP마리까지)를 맞힌다 */
+  function drawArrows(now) {
+    let n = 0;
+    for (let j = volleys.length - 1; j >= 0; j--) {
+      const v = volleys[j];
+      if (now > v.end + ARROW_STUCK_MS) { removeVolley(v); continue; }
+      v.ring.visible = now < v.end;
+      v.ring.material.opacity = 0.35 + 0.35 * Math.abs(Math.sin((now - v.t0) / 120));
+      for (const a of v.arrows) {
+        const u = 1 - (a.at - now) / ARROW_FALL_MS;
+        if (u < 0 || now > a.at + ARROW_STUCK_MS) continue;
+        if (u >= 1 && !a.hit) {
+          a.hit = true;
+          if (active && mode === 'zombie') {
+            const ids = horde.touchingIds([a.x, a.gy + 0.9, a.z], v.rain.hitR).slice(0, ARROW_HIT_CAP);
+            if (ids.length) {
+              if (v.local) for (const id of ids) horde.noteHit(id);
+              play('knife_hit', { pos: [a.x, a.gy + 0.9, a.z], gain: 0.5 });
+              emit('explosion', { ownerId: v.owner, local: v.local, center: { x: a.x, y: a.gy, z: a.z }, pos: r3([a.x, a.gy, a.z]),
+                victims: ids.map((id) => ({ id, dmg: v.rain.dmg, dist: 0 })), kind: 'arrow' });
+            }
+          }
+        }
+        if (n >= MAX_ARROWS) continue;
+        const y = u >= 1 ? a.gy + 0.35 : a.gy + 0.45 + v.rain.height * (1 - u);
+        arrowDummy.position.set(a.x, y, a.z);
+        arrowDummy.rotation.set(0, 0, 0);
+        arrowDummy.updateMatrix();
+        arrowMesh.setMatrixAt(n++, arrowDummy.matrix);
+      }
+    }
+    arrowMesh.count = n;
+    if (n) arrowMesh.instanceMatrix.needsUpdate = true;
+  }
+  /** 화살비 크기(나·남): 무기 값 + 그 사람의 후속 증강 */
+  const rainOf = (owner, rain) => ({
+    radius: rain.radius * (1 + Math.max(0, perkOf(owner, 'rainRadius'))),
+    arrows: rain.arrows + Math.max(0, Math.round(perkOf(owner, 'rainArrows')))
+  });
   // C4 수류탄(좀비 물량 막기 증강): 어두운 국방색 작은 상자 + 위의 빨간 불(신관이 다 되어 갈수록 빨리 깜박인다)
   const c4Geo = new THREE.BoxGeometry(0.16, 0.08, 0.11);
   const c4Mat = new THREE.MeshLambertMaterial({ color: 0x4b5530 });
@@ -744,7 +827,7 @@ function buildWorld(ctx, opts) {
     props.load(built.data, built.colliders);     // 기다리지 않는다: 표시 전용이고 cannon-es는 CDN에서 온다
     if (nades) nades.dispose();
     nades = createGrenadeSystem({ world: built.world });
-    c4Stuck.clear(); axeHits.clear(); clearWells(); clearTactical();
+    c4Stuck.clear(); axeHits.clear(); clearWells(); clearTactical(); clearVolleys();
     active = true;
     simPaused = false; uiPaused = false; scoreboardOpen = false;
     controls = true; customHint = '';            // 이전 모드(멀티 teardown 등)가 남긴 설정을 지운다
@@ -787,7 +870,7 @@ function buildWorld(ctx, opts) {
     setHordePerks(null);
     setRoyale(null);
     if (nades) { nades.dispose(); nades = null; }
-    c4Stuck.clear(); axeHits.clear(); clearWells(); clearTactical();
+    c4Stuck.clear(); axeHits.clear(); clearWells(); clearTactical(); clearVolleys();
     for (const m of nadeMeshes) { m.visible = false; m.userData.pillar.visible = false; }
     fx.clear(false);
     fx.setSpeedAmount(0);
@@ -824,7 +907,7 @@ function buildWorld(ctx, opts) {
   function reset() {
     closeSwap();
     if (nades) nades.clear();
-    c4Stuck.clear(); axeHits.clear(); clearWells(); clearTactical();
+    c4Stuck.clear(); axeHits.clear(); clearWells(); clearTactical(); clearVolleys();
     for (const m of nadeMeshes) { m.visible = false; m.userData.pillar.visible = false; }
     clearDrops();
     bombView.reset();
@@ -949,7 +1032,7 @@ function buildWorld(ctx, opts) {
   function setHordePerks(o) {
     if (!o) {
       hordePerk.speed = 1; hordePerk.pierce = 0; hordePerk.maxHp = 100; hordePerk.nadeMulti = 0; hordePerk.nadeRadiusOf = null;
-      hordePerk.sticky = false; hordePerk.waveRange = 0; hordePerk.waveRangeOf = null; hordePerk.autoAim = false;
+      hordePerk.sticky = false; hordePerk.waveRange = 0; hordePerk.waveRangeOf = null; hordePerk.autoAim = false; hordePerk.perksOf = null;
       if (vm && vm.setShield) vm.setShield(false);
       arsenal.setMods(null);
       arsenal.setAllowedSlots(rulesetOf(ruleset).slots);
@@ -970,6 +1053,7 @@ function buildWorld(ctx, opts) {
     hordePerk.waveRange = waveRangeOk(o.waveRange);
     hordePerk.waveRangeOf = typeof o.waveRangeOf === 'function' ? o.waveRangeOf : null;
     hordePerk.autoAim = !!o.autoAim;
+    hordePerk.perksOf = typeof o.perksOf === 'function' ? o.perksOf : null;
     if (vm && vm.setShield) vm.setShield(num(o.guard, 0) > 0);   // 방패 칼: 칼을 들면 방패가 보인다
     player.setMoveTuning({ maxSpeed: num(o.maxSpeed, 1), jump: num(o.jump, 1) });
     player.setSpeedScale(speedScaleNow());
@@ -980,6 +1064,11 @@ function buildWorld(ctx, opts) {
   function waveRangeOfActor(id) {
     if (!hordePerk.waveRangeOf) return 0;
     try { return waveRangeOk(hordePerk.waveRangeOf(id)); } catch (e) { return 0; }
+  }
+  /** 그 사람(나 또는 남)의 좀비 모드 능력치 하나(숫자). 모르면 0 */
+  function perkOf(owner, key) {
+    if (mode !== 'zombie' || !hordePerk.perksOf) return 0;
+    try { const k = hordePerk.perksOf(owner); return k ? num(k[key], 0) : 0; } catch (e) { return 0; }
   }
   /** 내 부활 대기 표시: { inMs, killer?, weaponName? } | null. spawnLocal이 지운다 */
   function setRespawn(o) {
@@ -1511,11 +1600,30 @@ function buildWorld(ctx, opts) {
     emit('fire', { id: local.id, weaponId: ev.weaponId, origin: r3(eye), dir: r3(fwd), hitPoint: null, hitKind: 'none', dist: 0, t: performance.now(), kind: 'shot', quickscope: false, noscope: false });
   }
 
+  /** 화살비 한 발: 조준선이 처음 닿는 곳(좀비·벽·바닥, 없으면 사거리 끝 아래 바닥)에 화살비를 내리고 'fire'에 그 자리를 싣는다 */
+  function localRain(ev, def) {
+    const st = player.state;
+    const eye = player.getEye();
+    const d = shotDirection(st.yaw, st.pitch, ev, 0);
+    const dir = [d[0], d[1], d[2]];
+    const range = def.maxRange;
+    const hit = traceShot(map.world, eye, dir, range, []);
+    const zs = horde.ray(eye, dir, hit.dist, 1);
+    const p = zs.length ? zs[0].point : hit.kind === 'none' ? [eye[0] + dir[0] * range, eye[1] + dir[1] * range, eye[2] + dir[2] * range] : hit.point;
+    const g = getGroundY(map.world, p[0], p[2], p[1] + 0.5);
+    const center = r3([p[0], Number.isFinite(g) ? g : p[1], p[2]]);
+    addVolley(center, { owner: local.id, local: true, rain: def.rain, ...rainOf(local.id, def.rain) });
+    play(def.sound);
+    protectUntil = 0;
+    emit('fire', { id: local.id, weaponId: ev.weaponId, origin: r3(eye), dir: r3(dir), hitPoint: center, hitKind: 'world', dist: round2(Math.hypot(center[0] - eye[0], center[2] - eye[2])), t: performance.now(), kind: 'shot', quickscope: false, noscope: false, shotId: ++shotSeq, pellets: 1 });
+  }
+
   function localFire(ev) {
     const st = player.state;
     const eye = player.getEye();
     const def = getDef(ev.weaponId);
     if (def && def.projectile && mode === 'zombie') { launchProjectile(ev, def); return; }
+    if (def && def.rain && mode === 'zombie') { localRain(ev, def); return; }
     const fxKind = (def && def.fxKind) || 'rifle';
     const range = num(ev.maxRange, def ? def.maxRange : 300);
     const list = shotTargets(targets(), mode, local.team);   // 팀전: 아군 몸은 통과한다
@@ -1525,6 +1633,7 @@ function buildWorld(ctx, opts) {
     let muzzle = null;
     let shown = null;   // fire 이벤트에 실을 펠릿: 사람을 맞힌 첫 펠릿, 없으면 첫 펠릿
     const zombieMode = mode === 'zombie';
+    let healHit = null;
     for (let i = 0; i < pellets; i++) {
       // 앉아 있을 때 탄퍼짐 ×0.8은 arsenal이 한다(motion.crouch) — ev.pellets에 이미 반영돼 있다
       const dv = shotDirection(st.yaw, st.pitch, ev, i);
@@ -1547,13 +1656,19 @@ function buildWorld(ctx, opts) {
           hit = { kind: 'player', id: zs[0].id, part: zs[0].part, dist: zs[0].dist, point: zs[0].point };
         }
       }
+      // 치유 저격총: 좀비·벽보다 가까운 동료를 맞히면 그 동료를 치유한다(피해 주장 대신 'heal' 주장)
+      if (zombieMode && def && def.heal) {
+        const mates = targets().filter((t) => t && String(t.id) !== local.id);
+        const mh = mates.length ? traceShot(map.world, eye, d, hit.dist, mates) : null;
+        if (mh && mh.kind === 'player' && mh.dist < hit.dist) { hit = { ...mh, heal: true }; healHit = hit; }
+      }
       if (!muzzle) muzzle = m ? [m.x, m.y, m.z] : [eye[0] + d[0] * 0.6, eye[1] + d[1] * 0.6 - 0.1, eye[2] + d[2] * 0.6];
       if (fxKind !== 'flame' && i < PELLET_TRACERS) fx.tracer(muzzle, hit.point, fxKind);
       if (hit.kind === 'world') fx.impact(hit.point, hit.normal, hit.mat, hit.collider && hit.collider.dynamic ? NO_DECAL : null);
       else if (hit.kind === 'player') fx.impact(hit.point, [-d[0], -d[1], -d[2]], 'player');
       props.bulletHit(eye, d, hit.dist);
       if (!shown || (hit.kind === 'player' && shown.hit.kind !== 'player')) shown = { hit, d };
-      if (hit.kind === 'player') {
+      if (hit.kind === 'player' && !hit.heal) {
         const v = byVictim.get(hit.id);
         if (!v) byVictim.set(hit.id, { hit, count: 1 });
         else {
@@ -1574,7 +1689,7 @@ function buildWorld(ctx, opts) {
       quickscope: !!ev.quickscope, noscope: !!ev.noscope, spread: Math.round(num(ev.spreadDeg) * 100) / 100,
       shotId, pellets
     };
-    if (hit.kind === 'player') { payload.victimId = hit.id; payload.part = hit.part; }
+    if (hit.kind === 'player' && !hit.heal) { payload.victimId = hit.id; payload.part = hit.part; }
     if (hit.kind === 'world') { payload.normal = r3(hit.normal); payload.mat = hit.mat; }
     // 배틀로얄 소염기: 가까이서만 들린다(연습장 봇 귀 · br/solo.js canHear)
     const hs = kit ? kit.heldStats() : null;
@@ -1588,6 +1703,13 @@ function buildWorld(ctx, opts) {
       emit('hitClaim', {
         victimId, part: v.hit.part, weaponId: ev.weaponId, dist: round2(v.hit.dist), kind: 'shot', t,
         point: r3(v.hit.point), origin: r3(eye), count: v.count, shotId
+      });
+    }
+    if (healHit) {
+      fx.secretSparkle(healHit.point);
+      emit('hitClaim', {
+        victimId: String(healHit.id), part: healHit.part, weaponId: ev.weaponId, dist: round2(healHit.dist), kind: 'heal', t,
+        point: r3(healHit.point), origin: r3(eye), count: 1, shotId
       });
     }
   }
@@ -1693,7 +1815,7 @@ function buildWorld(ctx, opts) {
     if (!pdef && mode === 'zombie' && hordePerk.nadeRadiusOf) { try { rk = clamp(num(hordePerk.nadeRadiusOf(e.owner), 1), 1, 3); } catch (err) { rk = 1; } }
     // 제우스의 번개: 떨어진 자리 옆 좀비를 맞히고 다른 좀비로 다섯 번 튄다(zeusChain). 폭발 반경 피해는 없다
     if (e.kind === 'bolt') {
-      const victims = mode === 'zombie' ? zeusChain(c) : [];
+      const victims = mode === 'zombie' ? zeusChain(c, e.owner) : [];
       fx.explosion(c, { radius: 0.8 });
       play('zap', { pos: c });
       if (e.owner === local.id) protectUntil = 0;
@@ -1706,7 +1828,7 @@ function buildWorld(ctx, opts) {
     if (!pull && !stake) props.explode(c, ex.radius * rk);
     if (stake) play('katana_hit', { pos: c });
     else play('explosion', pull ? { pos: c, gain: 0.35 } : { pos: c });
-    if (pull) addWell(c);
+    if (pull) addWell(c, WELL_MS * (1 + Math.max(0, perkOf(e.owner, 'gravityTime'))));   // 깊은 중력: 끌어당기는 시간만큼 오래 열린다
     const targets = [];
     // 앉은 사람은 판정점(다리·몸·머리)도 낮다 → height = 앉은 키 1.25 m
     if (local.spawned && local.alive) targets.push({ id: local.id, pos: player.state.pos, height: player.state.crouch ? CROUCH_H : PLAYER.HEIGHT });
@@ -1837,14 +1959,15 @@ function buildWorld(ctx, opts) {
 
   /**
    * 제우스의 번개(증강 주무기)가 c에 떨어졌다: c에서 가장 가까운 좀비(1.5 m 안)를 맞히고, 거기서 ZEUS_JUMP_M 안의 아직 안 맞은
-   * 가장 가까운 좀비로 ZEUS_BOUNCES번 튄다. 튈 때마다 피해가 줄지 않는다(모두 같은 피해). → 맞은 좀비 [{ id, dmg, dist }]
+   * 가장 가까운 좀비로 ZEUS_BOUNCES번(+ 던진 사람의 연쇄 번개 증강) 튄다. 튈 때마다 피해가 줄지 않는다(모두 같은 피해). → 맞은 좀비 [{ id, dmg, dist }]
    */
-  function zeusChain(c) {
+  function zeusChain(c, owner) {
     const zs = horde.blastTargets().map((z) => ({ id: z.id, p: [z.pos[0], z.pos[1] + z.height * 0.55, z.pos[2]] }));
     const out = [];
     const used = new Set();
+    const bounces = ZEUS_BOUNCES + clamp(Math.round(perkOf(owner, 'zeusBounce')), 0, 20);
     let from = c, reach = 1.5;
-    for (let i = 0; i <= ZEUS_BOUNCES; i++) {
+    for (let i = 0; i <= bounces; i++) {
       let best = null, bestD = Infinity;
       for (const z of zs) {
         if (used.has(z.id)) continue;
@@ -2050,6 +2173,12 @@ function buildWorld(ctx, opts) {
     const def = getDef(w);
     const shooter = actors.get(String(o.id));
     if (shooter) noteActorWeapon(shooter, w, null);
+    // 화살비: 그 사람이 조준한 자리(hitPoint)에 같은 크기의 화살비를 보이기만 한다(피해는 쏜 사람 화면이 낸다)
+    if (def && def.rain && mode === 'zombie') {
+      if (o.hitPoint) addVolley(arr3(o.hitPoint), { owner: String(o.id), local: false, rain: def.rain, ...rainOf(String(o.id), def.rain) });
+      play(def.sound, { pos: origin });
+      return;
+    }
     if (def && def.melee) {
       play(o.kind === 'stab' ? def.heavySound : def.sound, { pos: origin });
       const av = avatars.get(String(o.id));
@@ -2345,6 +2474,7 @@ function buildWorld(ctx, opts) {
     if (mode === 'zombie') horde.frame(dt, performance.now(), simPaused);
     drawGrenades();
     drawWells(performance.now());
+    drawArrows(performance.now());
     // 연기 구름·번쩍임과 화면 덮개(카메라가 연기 속이면 회색 안개 — 관전 카메라도 같다)
     tfx.frame(dt, smoke.list(clock), smoke.density([cam.position.x, cam.position.y, cam.position.z], clock));
     if (mode === 'bomb') bombView.frame(dt);
@@ -2468,6 +2598,9 @@ function buildWorld(ctx, opts) {
     for (const m of nadeMeshes) R.scene.remove(m, m.userData.pillar);
     nadeGeo.dispose(); nadeMat.dispose(); axePillarGeo.dispose(); axePillarMat.dispose();
     clearWells(); wellCoreGeo.dispose(); wellStreakGeo.dispose(); wellCoreMat.dispose(); wellHaloMat.dispose(); wellStreakMat.dispose();
+    clearVolleys(); R.scene.remove(arrowMesh); arrowMesh.dispose(); arrowGeo.dispose(); arrowMat.dispose();
+    for (const m of rainRings) { R.scene.remove(m); m.material.dispose(); }
+    rainRingGeo.dispose();
     c4Geo.dispose(); c4Mat.dispose(); ledGeo.dispose(); ledOn.dispose(); ledOff.dispose();
     clearDrops();
     dropRingGeo.dispose(); dropRingMat.dispose(); dropRingPremium.dispose();

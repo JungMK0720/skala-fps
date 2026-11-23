@@ -135,7 +135,7 @@ export function createArsenal(opts = {}) {
    * spread·recoil: 탄퍼짐·반동 배율, reserve: 예비 탄 배율, finiteMags > 0이면 예비가 무제한인 총도 '탄창 × finiteMags × reserve'로 제한,
    * nades: 최대 수류탄 +, thrift: 쏴도 탄이 줄지 않을 확률, sideFire·sideMag: 보조무기(슬롯 2)에만 더 곱하는 연사·탄창 배율
    */
-  const MOD_BASE = Object.freeze({ mag: 1, magAdd: 0, fire: 1, reload: 1, draw: 1, spread: 1, recoil: 1, reserve: 1, finiteMags: 0, nades: 0, thrift: 0, sideFire: 1, sideMag: 1, throwRecover: 1 });
+  const MOD_BASE = Object.freeze({ mag: 1, magAdd: 0, fire: 1, reload: 1, draw: 1, spread: 1, recoil: 1, reserve: 1, finiteMags: 0, nades: 0, thrift: 0, sideFire: 1, sideMag: 1, throwRecover: 1, flamePellets: 0, flameRange: 1 });
   const mods = { ...MOD_BASE };
   const pos = (v, d) => (Number.isFinite(v) && v > 0 ? v : d);
   /**
@@ -541,7 +541,8 @@ export function createArsenal(opts = {}) {
     const sd = spreadDeg(d, w);
     const sr = sd * DEG;
     const pellets = [];
-    const count = Math.max(1, d.pellets | 0);
+    const flame = d.fxKind === 'flame';   // 화염 방사기 후속 증강: 갈래 +, 사거리 배율
+    const count = Math.max(1, (d.pellets | 0) + (flame ? mods.flamePellets : 0));
     for (let i = 0; i < count; i++) {
       const r = sr * rng();                  // 가운데로 몰리는 분포(원뿔 안)
       const th = rng() * Math.PI * 2;
@@ -566,7 +567,7 @@ export function createArsenal(opts = {}) {
       spread: sr, spreadDeg: sd, aim: a, zoom: zoomP, level: activeLevel, scoped,
       quickscope: isScope && scoped && zoomP < 1, noscope: isScope && !scoped,
       recoil: recoilAtShot, kick, shotIndex,
-      mag: w.mag, reserve: resOf(cur), maxRange: d.maxRange,
+      mag: w.mag, reserve: resOf(cur), maxRange: d.maxRange * (flame ? mods.flameRange : 1),
     });
     if (z && z.unzoomOnFire) {
       releaseZoom();
@@ -1010,7 +1011,7 @@ export function createArsenal(opts = {}) {
         if (!(k in o)) continue;
         const v = Number(o[k]);
         if (!Number.isFinite(v)) continue;
-        if (k === 'magAdd' || k === 'nades') mods[k] = Math.max(0, Math.round(v));
+        if (k === 'magAdd' || k === 'nades' || k === 'flamePellets') mods[k] = Math.max(0, Math.round(v));
         else if (k === 'thrift') mods[k] = v >= 1 ? 1 : clamp(v, 0, 0.9);   // 1 = 탄이 절대 줄지 않는다(재장전 시간 −100% 증강)
         else if (k === 'finiteMags') mods[k] = Math.max(0, v);
         else mods[k] = clamp(pos(v, MOD_BASE[k]), 0.05, 20);

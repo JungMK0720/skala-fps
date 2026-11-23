@@ -57,6 +57,10 @@ const GUARD_COS = 0.34;           // 방패: 바라보는 방향에서 이 각(�
 const DODGE_CAP = 0.9;            // 회피 확률 상한
 const REDUCE_CAP = 0.9;           // 받는 피해 감소(방어·방패를 합친 값) 상한
 const GRAVITY_PULL_MS = 2600;     // 특이점포에 끌려가는 시간
+const OVERKILL_HOPS = 5;          // 오버킬: 남은 피해가 튀는 최대 횟수
+const OVERKILL_RANGE = 6;         // 오버킬: 튀는 거리(m)
+/** 증강 전용 무기 → 그 무기를 주는 카드(카드를 고른 사람만 그 무기로 맞힐 수 있다) */
+const CARD_WEAPON = Object.freeze({ fl_horde: 'flameGun', rg_horde: 'railGun', ml_yasuo: 'yasuoSword', ar_rain: 'arrowRain', sr_heal: 'healRifle', zs_bolt: 'zeus' });
 const GRAVITY_PULL_SPEED = 13;    // 끌려가는 속도(m/s)
 const KNOCK_MAX_MS = 2500;       // 밀려 날아가는 최대 시간(땅에 닿으면 바로 끝난다)
 const KNOCK_BOSS = 0.3;          // 보스는 이만큼만 밀린다
@@ -178,7 +182,7 @@ export function createHorde(o = {}) {
       vel: [0, 0, 0], movedAt: 0,     // 위치가 바뀐 간격으로 잰 수평 속도(m/s)와 마지막으로 움직인 시각. 보스 도약·침이 앞질러 노린다
       knockSeq: 0, knockAt: -Infinity, knockV: null,   // 좀비에게 맞아 밀려남: 번호, 시각, 속도 [x, y, z](m/s). 스냅샷에 knockKeepMs 동안 싣는다
       downPos: null, downAt: 0,       // 쓰러진 자리 [x, y, z]와 시각(멀티에서 동료가 여기서 살린다)
-      yasuoHits: 0, yasuoExpires: 0, yasuoSwing: null, yasuoLastAt: -Infinity, yasuoLastShot: 0,
+      yasuoHits: 0, yasuoExpires: 0, yasuoSwing: null, yasuoLastAt: -Infinity, yasuoLastShot: 0, healShotAt: -Infinity,
       joinedStage: S.stage
     };
     return P;
@@ -801,12 +805,29 @@ export function createHorde(o = {}) {
     Z.hp -= dmg;
     if (P) {
       P.damage += real;
-      const area = info && (info.kind === 'nade' || info.kind === 'fire' || info.kind === 'chain') ? 0.2 : 1;
+      const area = info && (info.kind === 'nade' || info.kind === 'fire' || info.kind === 'chain' || info.kind === 'arrow') ? 0.2 : 1;
       if (P.perks.lifesteal > 0) healPlayer(P, real * P.perks.lifesteal * area);
       if (P.perks.hitHeal > 0) healPlayer(P, P.perks.hitHeal * area);
       if (P.perks.slow > 0) { Z.slowUntil = S.clock + frostSlowMs(P.perks.slow, R); Z.slowMul = 1 - clamp(P.perks.slow, 0, 0.6); }
     }
-    if (Z.hp <= 0) killZombie(Z, P, info, ev);
+    if (Z.hp <= 0) {
+      killZombie(Z, P, info, ev);
+      // 오버킬: 총으로 잡고 남은 피해가 6 m 안의 가장 가까운 살아 있는 좀비로 튄다(남으면 또, 최대 OVERKILL_HOPS번)
+      const hop = (info && info.overkill) | 0;
+      if (P && P.perks.overkill > 0 && info && info.kind === 'shot' && dmg > real && hop < OVERKILL_HOPS) {
+        const p = Z.body.pos;
+        let best = null, bestD = OVERKILL_RANGE;
+        for (const O of zombies.values()) {
+          if (O === Z || O.state === 'dead') continue;
+          const d = Math.hypot(O.body.pos[0] - p[0], O.body.pos[1] - p[1], O.body.pos[2] - p[2]);
+          if (d < bestD) { bestD = d; best = O; }
+        }
+        if (best) {
+          addFx('overkill', best.body.pos, bestD);
+          hurtZombie(best, (dmg - real) * P.perks.overkill, P, { kind: 'shot', overkill: hop + 1 }, ev);
+        }
+      }
+    }
     return real;
   }
 
@@ -959,10 +980,10 @@ export function createHorde(o = {}) {
     }
   }
   /** 특이점포: 이 좀비를 at(폭심)으로 끌어당긴다. 끌려가는 동안은 때리지 못한다(보스는 짧게, 휘두르던 공격은 끊긴다) */
-  function pullZombie(Z, at) {
+  function pullZombie(Z, at, ms = GRAVITY_PULL_MS) {
     if (!Z || Z.state === 'dead' || !at) return;
     Z.pullTo = [at[0] + (rng() - 0.5) * 1.2, at[1], at[2] + (rng() - 0.5) * 1.2];   // 한 점에 겹치지 않게 조금 흩는다
-    Z.pullUntil = S.clock + GRAVITY_PULL_MS * (Z.boss ? 0.35 : 1);
+    Z.pullUntil = S.clock + ms * (Z.boss ? 0.35 : 1);
     if (Z.state === 'wind') { Z.state = 'move'; Z.windRanged = false; }
     if (Z.skill && Z.skill.phase === 'wind') Z.skill = null;
   }
@@ -1068,6 +1089,27 @@ export function createHorde(o = {}) {
     return [{ type: 'yasuo', kind: 'shockwave', by: P.id, pos: P.pos.slice(), dir: dir.slice(), ms, range: SWORD_WAVE_RANGE }];
   }
 
+  /**
+   * 치유 저격총(증강 healRifle): 동료를 맞혔다는 주장. 카드·무기·발사 간격·두 사람 사이 거리를 보고, 그 부위 피해(좀비에게 줄 피해와 같은 공식)만큼 동료를 치유한다.
+   * c = { attackerId, victimId(동료 id), weaponId, part, dist } → [{ type:'heal', by, id, amount }] | reject
+   */
+  function claimHeal(c = {}) {
+    if (S.phase !== 'wave') return [{ type: 'reject', reason: 'not_wave' }];
+    const P = players.get(String(c.attackerId)), T = players.get(String(c.victimId));
+    if (!P || !P.connected || !P.alive) return [{ type: 'reject', reason: 'dead_attacker' }];
+    if (!T || T === P || !T.alive) return [{ type: 'reject', reason: 'bad_target' }];
+    const def = getDef(c.weaponId);
+    if (!def || !def.heal || !P.cards.includes(CARD_WEAPON[def.id]) || P.perks.sideMaster > 0) return [{ type: 'reject', reason: 'bad_weapon' }];
+    if (S.clock - P.healShotAt < def.fireInterval * 1000 - 60) return [{ type: 'reject', reason: 'fire_rate' }];
+    readPositions();
+    if (P.pos && T.pos && Math.hypot(P.pos[0] - T.pos[0], P.pos[1] - T.pos[1], P.pos[2] - T.pos[2]) > def.maxRange * RANGE_SLACK) return [{ type: 'reject', reason: 'out_of_range' }];
+    const hit = zombieHitDamage({ weaponId: def.id, part: c.part, dist: num(c.dist, 0), kind: 'shot', count: 1 }, P.perks, {}, { myHpFrac: P.hp / Math.max(1, P.maxHp) });
+    if (!hit) return [{ type: 'reject', reason: 'bad_weapon' }];
+    P.healShotAt = S.clock;
+    const amount = healPlayer(T, hit.dmg);
+    return [{ type: 'heal', by: P.id, id: T.id, amount: Math.round(amount) }];
+  }
+
   function claimHit(c = {}) {
     if (S.phase !== 'wave') return [{ type: 'reject', reason: 'not_wave' }];
     const Z = zombies.get(zombieIdOf(c.victimId));
@@ -1076,7 +1118,7 @@ export function createHorde(o = {}) {
     if (!P || !P.connected || !P.alive) return [{ type: 'reject', reason: 'dead_attacker' }];
     const def = getDef(c.weaponId);
     if (!def || def.explosion) return [{ type: 'reject', reason: 'bad_weapon' }];
-    if (def.cardOnly && !((def.id === 'fl_horde' && P.cards.includes('flameGun')) || (def.id === 'rg_horde' && P.cards.includes('railGun')) || (def.id === 'ml_yasuo' && P.cards.includes('yasuoSword')))) return [{ type: 'reject', reason: 'bad_weapon' }];
+    if (def.cardOnly && !P.cards.includes(CARD_WEAPON[def.id])) return [{ type: 'reject', reason: 'bad_weapon' }];
     if (def.slot === 1 && P.perks.sideMaster > 0) return [{ type: 'reject', reason: 'bad_weapon' }];   // 보조무기 마스터: 주무기 봉인
     const dist = Math.max(0, num(c.dist));
     const melee = !!def.melee;
@@ -1100,7 +1142,8 @@ export function createHorde(o = {}) {
       if (dist > k.wave + R.waveSlackM + (Z.boss ? 1.2 : 0)) return [{ type: 'reject', reason: 'out_of_range' }];
       if (!countWave(P.id, shot)) return [{ type: 'reject', reason: 'wave_cap' }];
     } else {
-      const reach = melee ? Math.max(def.melee.slash.range, def.melee.stab.range) + MELEE_SLACK + (Z.boss ? 1.2 : 0) : def.maxRange * RANGE_SLACK;
+      const flameK = def.fxKind === 'flame' ? 1 + Math.max(0, k.flameRange || 0) : 1;   // 긴 불길: 화염 사거리 +
+      const reach = melee ? Math.max(def.melee.slash.range, def.melee.stab.range) + MELEE_SLACK + (Z.boss ? 1.2 : 0) : def.maxRange * flameK * RANGE_SLACK;
       if (dist > reach) return [{ type: 'reject', reason: 'out_of_range' }];
     }
     // 관통: 같은 발로 여러 좀비를 맞히면 맞은 순서대로 70%씩 줄어든다(산탄은 펠릿이 나뉘어 맞으므로 줄이지 않는다)
@@ -1210,23 +1253,28 @@ export function createHorde(o = {}) {
         if (!v || !isZombieId(v.id)) continue;
         const Z = zombies.get(zombieIdOf(v.id));
         if (!Z || Z.state === 'dead') continue;
-        pullZombie(Z, at);
+        pullZombie(Z, at, GRAVITY_PULL_MS * (1 + Math.max(0, k.gravityTime || 0)));   // 깊은 중력: 끌어당기는 시간 +
       }
       return ev;
     }
-    // 제우스의 번개는 카드를 고른 사람만, 처음 맞은 좀비 + 다섯 번 튄 좀비까지. 투척 도끼는 닿은 좀비 하나마다 따로 주장한다
+    // 제우스의 번개는 카드를 고른 사람만, 처음 맞은 좀비 + 다섯 번(+연쇄 번개 증강) 튄 좀비까지. 투척 도끼는 닿은 좀비 하나마다 따로 주장한다.
+    // 화살비는 카드를 고른 사람만, 화살 하나에 세 마리까지, 사수 근처 90 m 안에 떨어진 것만
     if (c.kind === 'bolt' && !P.cards.includes('zeus')) return [];
-    const cap = c.kind === 'bolt' ? 6 : c.kind === 'axe' ? 1 : Infinity;
+    if (c.kind === 'arrow') {
+      const at = pos3(c.center);
+      if (!P.cards.includes('arrowRain') || !at || (P.pos && hyp2(at[0] - P.pos[0], at[2] - P.pos[2]) > 90)) return [];
+    }
+    const cap = c.kind === 'bolt' ? 6 + Math.max(0, Math.round(k.zeusBounce || 0)) : c.kind === 'axe' ? 1 : c.kind === 'arrow' ? 3 : Infinity;
     for (const v of Array.isArray(c.victims) ? c.victims : []) {
       if (hit.length >= cap) break;
       if (!v || !isZombieId(v.id)) continue;   // 이 모드에는 아군 피해가 없다(자기 수류탄도)
       const Z = zombies.get(zombieIdOf(v.id));
       if (!Z || Z.state === 'dead') continue;
-      hurtZombie(Z, nadeDamage(v.dmg, k, !!Z.boss, c.kind), P, { kind: 'nade' }, ev);
+      hurtZombie(Z, nadeDamage(v.dmg, k, !!Z.boss, c.kind), P, { kind: c.kind === 'arrow' ? 'arrow' : 'nade' }, ev);
       hit.push(Z);
     }
     const center = pos3(c.center);
-    const launcher = c.kind === 'gl' || c.kind === 'rocket' || c.kind === 'stake' || c.kind === 'axe' || c.kind === 'bolt';
+    const launcher = c.kind === 'gl' || c.kind === 'rocket' || c.kind === 'stake' || c.kind === 'axe' || c.kind === 'bolt' || c.kind === 'arrow';
     // 던진 사람 근처(80 m)에서 터진 것만 효과를 붙인다(엉뚱한 자리에 분신·불길이 생기지 않게)
     if (!launcher && center && (!P.pos || hyp2(center[0] - P.pos[0], center[2] - P.pos[2]) < 80)) {
       if (k.nadeFreeze > 0) for (const Z of hit) freezeZombie(Z, P);
@@ -2200,7 +2248,7 @@ export function createHorde(o = {}) {
   if (o.restore) restoreFrom(o.restore);
 
   return {
-    start, tick, claimHit, claimSwordSwing, claimExplosion, cardAction, claimLoot, reviveAction, addPlayer, removePlayer, snapshot, dispose,
+    start, tick, claimHit, claimSwordSwing, claimHeal, claimExplosion, cardAction, claimLoot, reviveAction, addPlayer, removePlayer, snapshot, dispose,
     /** 세션의 방장 루프가 부르는 match.js 메서드 중 이 모드에서 할 일이 없는 것 */
     setLoadout: () => [],
     respawnNow: () => [{ type: 'reject', reason: 'not_ffa' }],
@@ -2337,19 +2385,23 @@ export function hordeSummary(view, meId) {
  * 폭발 종류별 배율: 손으로 던진 수류탄 10(폭심 기본 피해 1000), 유탄 발사기 1.2(여러 발), 바주카포 2.6(한 발씩), 말뚝건 4.5(반경 1.2 m 안 450),
  * 투척 도끼 7(뚫고 지나가며 닿은 좀비마다 700), 제우스의 번개 1.5(맞은 좀비와 튄 다섯 마리 모두 150)
  */
-export const BLAST_MUL = Object.freeze({ nade: 10, gl: 1.2, rocket: 2.6, stake: 4.5, axe: 7, bolt: 1.5 });
+export const BLAST_MUL = Object.freeze({ nade: 10, gl: 1.2, rocket: 2.6, stake: 4.5, axe: 7, bolt: 1.5, arrow: 1 });
 
 /** 대상별 피해 배율: 보스 피해 증가와 일반 좀비 피해 감소를 같은 경로로 적용한다. */
 function targetDamageMul(k, boss) {
   return boss ? 1 + ((k && k.boss) || 0) : 1 - Math.min(1, (k && k.normalPenalty) || 0);
 }
 
-/** 수류탄·발사체 폭발 피해(화면이 잰 피해 → 이 모드의 피해): 종류 배율 × 모든 피해 × 수류탄 피해(보스면 보스 피해도) */
+/**
+ * 수류탄·발사체 폭발 피해(화면이 잰 피해 → 이 모드의 피해): 종류 배율 × 모든 피해 × 수류탄 피해(보스면 보스 피해도).
+ * 화살비('arrow')는 주무기라 수류탄 피해 증강을 받지 않는다
+ */
 export function nadeDamage(dmg, k, boss = false, kind = null) {
   const kk = k || {};
   const base = BLAST_MUL[kind] || BLAST_MUL.nade;
   const side = (kind === 'gl' || kind === 'rocket' || kind === 'stake') && (kk.sideMaster || 0) > 0 ? 6 : 1;   // 보조무기 마스터: 보조 발사기 피해 +500%
-  return clamp(num(dmg), 0, 100) * base * (1 + (kk.dmg || 0)) * (1 + (kk.nade || 0)) * targetDamageMul(kk, boss) * side;
+  const nade = kind === 'arrow' ? 1 : 1 + (kk.nade || 0);
+  return clamp(num(dmg), 0, 100) * base * (1 + (kk.dmg || 0)) * nade * targetDamageMul(kk, boss) * side;
 }
 
 /**
@@ -2366,7 +2418,8 @@ export function zombieHitDamage(c = {}, k = {}, z = {}, o = {}) {
   if (part === 'hand') part = 'body';
   else if (part === 'foot') part = 'legs';
   const dist = Math.max(0, num(c.dist));
-  const count = clamp(num(c.count, 1) | 0, 1, Math.max(1, def.pellets || 1));
+  const extra = def.fxKind === 'flame' ? Math.max(0, Math.round(k.flamePellets || 0)) : 0;   // 불꽃 부채: 화염 갈래 +
+  const count = clamp(num(c.count, 1) | 0, 1, Math.max(1, (def.pellets || 1) + extra));
   const stab = c.kind === 'stab' || c.kind === 'waveStab';
   let base = computeDamage(def.id, part, dist, stab ? 'stab' : 'slash', count);
   // 보스 머리는 몸 피해의 2.2배까지만(라이플 머리 110이 보스를 몇 초 만에 녹이지 않게)
