@@ -55,7 +55,6 @@ export default {
   'shop.emo.go': ['시작!', 'Go!'],
   'shop.emo.liftGo': ['손을 떼면 시작', 'Lift to play'],
   'shop.emo.releaseGo': ['B를 떼면 시작', 'Release B to play'],
-  'shop.operatorPreview': ['대원 미리 보기: {name}', 'Operator preview: {name}'],
   'shop.tab.primary': ['주무기', 'Primary'],
   'shop.tab.secondary': ['보조무기', 'Secondary'],
   'shop.tab.melee': ['근접무기', 'Melee'],

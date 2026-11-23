@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 메뉴 배치 시안(dev/lobby-mockup.html)의 배경 연출. '고속도로 휴게소' 맵에서 대원 셋(마지막까지 남는 대원은 메뉴에서 고른 대원)의 최후를 짧은 장면으로 되풀이한다.
+ * Purpose: 메인 메뉴(작전 지휘소) 무대의 배경 연출. '고속도로 휴게소' 맵에서 대원 셋(마지막까지 남는 대원은 메뉴에서 고른 대원)의 최후를 짧은 장면으로 되풀이한다.
  *            시작: B는 이미 편의점 앞 차양 위에서 쏘고, A와 화염방사기를 든 C는 앞마당에서 옆걸음·점프하며 싸운다(처음부터 좀비가 많다) →
  *            C가 먼저, A가 조금 뒤 쏘며 뒷걸음질로 바깥 계단을 올라 C는 계단 위, A는 옥상 동쪽 끝을 맡는다(좀비도 모두 계단으로 옥상에 오른다) →
  *            C는 불길로 계단을 막다가 좀비가 붙으면 BC-7 서류 가방으로 후려쳐 밀어내며 물러서고, 맞기 시작하면 둘이 엄호하지만 C가 쓰러진다 →
@@ -14,22 +14,25 @@
  *          카메라는 편의점이 보이는 방향으로 고정(돌지 않음)하고, 인물을 쫓지 않고 장면 단계에 맞춰 천천히 옮겨 간다.
  *          실제 게임 조각을 그대로 쓴다: 렌더러(engine/renderer.js), 맵(maps/builder.js + maps/restarea.js), 대원 모델·든 무기(engine/operator-model.js),
  *          좀비 그리기·피해 숫자(game/horde/view.js). 싸움 판정과 길 찾기는 여기서 흉내만 낸다.
+ *          무대가 화면에 안 보이거나(게임 중) 탭이 숨으면 그리기를 멈춘다.
  */
 /*
- *   const battle = await createLobbyBattle({ container, avatar: 'av_scout' });
+ *   const battle = await createLobbyBattle({ container: ui.operatorStage(), settings, preferLow, team: 'owner' });
  *   battle.setAvatar(id) / battle.stop() / battle.state(시험용)
+ *   대원은 container.dataset.avatar(메뉴 캡션과 같은 값)를 따라간다. 대원 모델을 받지 못하면 자원을 놓고 거부한다(메뉴의 빈 무대가 그대로 보인다).
  */
 import * as THREE from 'three';
-import { createRenderer } from '../js/engine/renderer.js';
-import { buildMap } from '../js/maps/builder.js';
-import restarea from '../js/maps/restarea.js';
-import { loadOperators, OperatorBody } from '../js/engine/operator-model.js';
-import { OPERATOR_IDS } from '../js/engine/operator-look.js';
-import { createHordeView } from '../js/game/horde/view.js';
-import { ZF } from '../js/game/horde/director.js';
-import { zombieByCode } from '../js/game/horde/rules.js';
-import { buildNavGrid } from '../js/game/navgrid.js';
-import { moveCharacter, lineOfSight } from '../js/engine/physics.js';
+import { createRenderer } from '../engine/renderer.js';
+import { buildMap } from '../maps/builder.js';
+import restarea from '../maps/restarea.js';
+import { loadOperators, OperatorBody } from '../engine/operator-model.js';
+import { OPERATOR_IDS } from '../engine/operator-look.js';
+import { avatarIdOf } from '../core/avatar-defs.js';
+import { createHordeView } from './horde/view.js';
+import { ZF } from './horde/director.js';
+import { zombieByCode } from './horde/rules.js';
+import { buildNavGrid } from './navgrid.js';
+import { moveCharacter, lineOfSight } from '../engine/physics.js';
 
 /* ---------- 휴게소 지형(maps/restarea.js와 같은 좌표) ----------
  * 편의점 x −10~10, z −15~−5, 옥상 바닥 4 m(난간 0.8 m, 냉방기 둘). 앞 차양은 x −10~10, z −5~−3.4, 윗면 3.4 m.
@@ -146,8 +149,9 @@ function flamerModel() {
   return g;
 }
 
-export async function createLobbyBattle({ container, avatar = 'av_trooper', team = 'owner' } = {}) {
-  const R = createRenderer({ container });
+export async function createLobbyBattle({ container, settings = null, preferLow = false, team = 'owner' } = {}) {
+  const avatar = avatarIdOf(container.dataset.avatar);
+  const R = createRenderer({ container, settings, preferLow });
   const map = buildMap(restarea, R.scene, { onWarn: () => {} });
   R.setTheme(map.theme);
   const border = R.scene.getObjectByName('map-border');   // 맵 끝 빗금 벽은 게임용이라 감춘다
@@ -209,7 +213,8 @@ export async function createLobbyBattle({ container, avatar = 'av_trooper', team
   view.setActive(true);
 
   /* ---------- 대원 ---------- */
-  const tpl = await loadOperators();
+  let tpl;
+  try { tpl = await loadOperators(); } catch (err) { view.dispose(); map.dispose(); R.dispose(); throw err; }
   const others = OPERATOR_IDS.filter((id) => id !== avatar).sort(() => Math.random() - 0.5);
   const flashTex = glowTexture('rgba(255,250,220,1)', 'rgba(255,170,60,.85)');
   const flamer = flamerModel();
@@ -896,9 +901,18 @@ export async function createLobbyBattle({ container, avatar = 'av_trooper', team
   /* ---------- 한 프레임 ---------- */
   let raf = 0, last = performance.now(), pushAcc = 0, t = 0, stopped = false;
   reset(last);
-  function frame(now) {
+  /** 무대가 화면에 보이고 탭도 보일 때만 그린다. 멈췄다 다시 돌 때 그동안의 시간은 건너뛴다 */
+  let onScreen = true;
+  const running = () => !stopped && onScreen && !document.hidden;
+  function resume() {
+    if (raf || !running()) return;
+    last = performance.now();
     raf = requestAnimationFrame(frame);
-    if (document.hidden) { last = now; return; }
+  }
+  function frame(now) {
+    raf = 0;
+    if (!running()) return;
+    raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now; t += dt; clock += dt;
     direct(now);
@@ -965,7 +979,14 @@ export async function createLobbyBattle({ container, avatar = 'av_trooper', team
     R.render();
   }
   survivorsCenter(camAt);
-  raf = requestAnimationFrame(frame);
+  const io = typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver((entries) => { onScreen = entries.some((e) => e.isIntersecting); resume(); })
+    : null;
+  if (io) io.observe(container);
+  document.addEventListener('visibilitychange', resume);
+  const mo = new MutationObserver(() => A.body.setLook(avatarIdOf(container.dataset.avatar), team));
+  mo.observe(container, { attributes: true, attributeFilter: ['data-avatar'] });
+  resume();
 
   return {
     renderer: R,
@@ -980,11 +1001,15 @@ export async function createLobbyBattle({ container, avatar = 'av_trooper', team
         zpos: live.map((Z) => [+Z.x.toFixed(1), +Z.y.toFixed(1), +Z.z.toFixed(1)])
       };
     },
-    setAvatar(id) { A.body.setLook(id, team); },
+    setAvatar(id) { A.body.setLook(avatarIdOf(id), team); },
     stop() {
       if (stopped) return;
       stopped = true;
       cancelAnimationFrame(raf);
+      raf = 0;
+      if (io) io.disconnect();
+      mo.disconnect();
+      document.removeEventListener('visibilitychange', resume);
       view.dispose();
       map.dispose();
       R.dispose();

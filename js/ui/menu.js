@@ -1,8 +1,9 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 메인 메뉴 = 작전 지휘소(COMMAND). 맨 위 상태 줄(● 운영 중 // 서울 // 시각 Z, 대원 이름, 포인트), 왼쪽 작전 레일(연습장·좀비 물량 막기·무기고·설정·조작법·건의하기),
- *          가운데 3D 대원 무대(.sk-operator-stage, 지금은 빈 격자 무대이고 나중에 캔버스를 붙인다), 오른쪽 요원 기록(전적), 아래 출격 버튼(멀티플레이)을 둔다.
+ * Purpose: 메인 메뉴 = 작전 지휘소(COMMAND). 맨 위 상태 줄(● 운영 중 // 서울 // 시각 Z, 게임 제목, 대원 이름, 포인트), 작전 레일(연습장·좀비 물량 막기·무기고·설정·조작법·기록·건의하기),
+ *          대원 무대(.sk-operator-stage, game/lobby-battle.js가 전투 장면 캔버스를 붙인다), 요원 기록(전적), 출격 버튼(멀티플레이)을 둔다.
+ *          넓은 화면(1101px~)에서는 무대가 메뉴 뒤 전체 배경이 되고, 제목은 왼쪽 위 큰 로고, 메뉴는 왼쪽 아래, 운영 상태는 오른쪽 아래로 간다(css/fps.css). 요원 기록 패널 대신 '기록' 버튼을 쓴다.
  *          닉네임 입력은 없다. 처음 정하는 곳은 닉네임 게이트, 바꾸는 곳은 요원 기록부(마이페이지)다.
  *          좀비 물량 막기는 작은 시트에서 '같이 하기'(공개 좀비 방을 바로 만든다)와 '혼자 하기'(좀비 모드를 고른 연습장 시트) 중 하나를 고르고 [확인]을 누른다.
  *          건의하기: 이 기기에서 보낸 적이 있으면 5분에 한 번까지 내 건의를 읽어, 운영자의 새 답이 있으면 버튼에 표시를 켠다(ui/feedback.js).
@@ -56,6 +57,68 @@ function stageFloor() {
   for (let i = 1; i <= 12; i++) { const y = Math.round(H * (i / 12) ** 2); d.push(`M0 ${y} H${W}`); }
   return svg('svg', { class: 'sk-cmd-floor', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'xMidYMax slice', 'aria-hidden': 'true', focusable: 'false' },
     svg('path', { d: d.join(' ') }));
+}
+
+/** 출격 버튼 지구 아이콘 위에 같은 선(테두리·적도·경선)을 겹친 흐르는 점선(CSS .sk-globe-flow) */
+function globeFlow() {
+  return svg('svg', { viewBox: '0 0 24 24', class: 'sk-globe-flow', 'aria-hidden': 'true', focusable: 'false' },
+    svg('circle', { cx: 12, cy: 12, r: 9.5, pathLength: 100 }),
+    svg('path', { d: 'M2.5 12 H21.5', pathLength: 100 }),
+    svg('path', { d: 'M12 2.5 C8 7 8 17 12 21.5 C16 17 16 7 12 2.5', pathLength: 100 }));
+}
+
+/** 출격 버튼: 마우스를 올리면 굵은 >>> 도형이 왼쪽 밖에서 미끄러져 와 오른쪽 여백에 멈추고, 떼면 오른쪽 밖으로 빠져나간다(CSS .sk-deploy-run) */
+function addDeployRun(button) {
+  const run = h('span', { class: 'sk-deploy-run', 'aria-hidden': 'true' },
+    svg('svg', { viewBox: '0 0 132 76', preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false' },
+      svg('path', { d: 'M0 0 H28 L52 38 L28 76 H0 L24 38 Z M40 0 H68 L92 38 L68 76 H40 L64 38 Z M80 0 H108 L132 38 L108 76 H80 L104 38 Z' })));
+  button.append(run);
+  button.addEventListener('pointerenter', () => {
+    if (button.disabled) return;
+    run.className = 'sk-deploy-run';   // 왼쪽 밖으로 바로(전환 없이) 되돌린 뒤
+    void run.offsetWidth;
+    run.classList.add('is-in');        // 오른쪽 여백까지 미끄러져 온다
+  });
+  button.addEventListener('pointerleave', () => {
+    if (run.classList.contains('is-in')) run.className = 'sk-deploy-run is-out';
+  });
+}
+
+/** 좀비 물량 막기 버튼 오른쪽 아래에서 얼굴만 내미는 좀비(CSS .sk-zombie-peek) */
+function zombieFace(variant) {
+  return svg('svg', { viewBox: '0 0 40 40', 'aria-hidden': 'true', focusable: 'false' },
+    svg('path', { class: 'zf-skin', d: 'M7 40 V17 C7 8 13 3 20 3 C28 3 33 8 33 17 V40 Z' }),
+    svg('path', { class: 'zf-line', d: variant ? 'M12 6 L15 10 M26 5 L24 9' : 'M17 4 L19 8 M23 4 L21 8' }),
+    ...(variant
+      ? [svg('path', { class: 'zf-line', d: 'M11 16 L17 22 M17 16 L11 22' }), svg('circle', { class: 'zf-eye', cx: 27, cy: 19, r: 4.5 }), svg('circle', { class: 'zf-pupil', cx: 28, cy: 20, r: 1.8 })]
+      : [svg('circle', { class: 'zf-eye', cx: 14, cy: 18, r: 4 }), svg('circle', { class: 'zf-pupil', cx: 13, cy: 19, r: 1.6 }), svg('circle', { class: 'zf-eye', cx: 27, cy: 17, r: 3 }), svg('circle', { class: 'zf-pupil', cx: 28, cy: 17, r: 1.2 })]),
+    svg('path', { class: 'zf-line', d: variant ? 'M12 31 Q20 27 29 31 M15 29.5 V32.5 M20 28.5 V31.5 M25 29.5 V32.5' : 'M12 29 L28 31 M15 28 V32 M19.5 28.5 V32.5 M24 29 V33' }));
+}
+
+/** 해골 아이콘 뒤 독가스 방울 [x, 크기, 지연, 옆 흐름, 색]. 밝은 연두와 짙은 초록을 섞어 초록 바탕에서도 보이게 한다(CSS .sk-gas) */
+const GAS = [
+  [-6, 12, '0s', -8, '#d8ff5a'], [5, 14, '-.15s', 7, '#0b5a2e'], [0, 11, '-.3s', 1, '#c4f74a'],
+  [-4, 15, '-.45s', -11, '#127a3f'], [7, 11, '-.6s', 11, '#e6ff8a'], [-1, 13, '-.75s', -3, '#0e6634'],
+  [3, 12, '-.9s', 5, '#d8ff5a'], [-7, 10, '-1.05s', -6, '#0b5a2e'], [2, 15, '-1.2s', 2, '#b6f03c']
+];
+
+/** 조작법 키보드 아이콘의 키 자리 [x, y, 폭, 높이]. 키마다 다른 박자로 불이 들어온다(CSS .sk-keys-lit) */
+const KEYS_LIT = [[4.6, 9.2, 3.2, 2.6], [8.6, 9.2, 3.2, 2.6], [12.6, 9.2, 3.2, 2.6], [16.6, 9.2, 3.2, 2.6], [7, 12.8, 10, 2.4]];
+
+/** 기록 버튼의 폴더: 뒤판·서류·앞판 세 겹. 마우스를 올리면 앞판이 열리고 서류가 올라온다(CSS .sk-folder) */
+function folderIcon() {
+  return svg('svg', { viewBox: '0 0 24 24', class: 'sk-uico sk-folder', 'aria-hidden': 'true', focusable: 'false' },
+    svg('path', { class: 'sk-f-fill', d: 'M3 5.5 H9.5 L11.5 7.5 H21 V20 H3 Z' }),
+    svg('g', { class: 'sk-f-paper' }, svg('rect', { class: 'sk-f-fill', x: 6, y: 8.5, width: 12, height: 10 }), svg('path', { d: 'M8.5 11.5 H15.5 M8.5 14 H13.5' })),
+    svg('path', { class: 'sk-f-front sk-f-fill', d: 'M3 11 H21 V20 H3 Z' }));
+}
+
+/** 게임 제목: 첫 낱말 + 나머지(판). 넓은 화면에서만 큰 로고(금속 글자 + 호박색 판)가 된다(CSS .sk-brand-word·.sk-brand-plate) */
+function brandTitle(name) {
+  const [first, ...rest] = String(name).trim().split(/\s+/);
+  return h('h1', { class: 'sk-brand-title' },
+    h('span', { class: 'sk-brand-word', text: first }),
+    ...(rest.length ? [' ', h('span', { class: 'sk-brand-plate-row' }, h('span', { class: 'sk-brand-plate', text: rest.join(' ') }))] : []));
 }
 
 /** 지금 시각(UTC)을 "HH:MMZ"로. 작전 시각은 세계 표준시로 적는다 */
@@ -147,22 +210,35 @@ export function createMenu(ctx) {
   // ---------- 출격(멀티플레이)과 레일 버튼 ----------
   const multiBtn = menuBtn('globe', t('menu.multi'), MULTI_SUB, () => start('menu:multi'), 'sk-menu-btn--main sk-deploy', '',
     h('span', { class: 'sk-deploy-kicker', 'aria-hidden': 'true' }, h('span', { text: 'DEPLOY' }), h('span', { class: 'sk-deploy-arrow' }, uiIcon('deploy'))));
-  const sandboxBtn = menuBtn('target', t('menu.sandbox'), t('menu.sandboxSub'), () => start('menu:sandbox'), 'sk-menu-btn--wide', 'RANGE');
+  addDeployRun(multiBtn.el);
+  const sandboxBtn = menuBtn('target', t('menu.sandbox'), t('menu.sandboxSub'), () => start('menu:sandbox'), 'sk-menu-btn--wide sk-menu-btn--range', 'RANGE');
+  sandboxBtn.iconBox.append(h('span', { class: 'sk-shot', 'aria-hidden': 'true' }));
   // 같이 하기(공개 좀비 방) · 혼자 하기(좀비 모드를 고른 연습장 시트)를 고르는 시트를 연다. 글에 '연습장'을 넣지 않는다(QA가 글로 버튼을 찾는다)
   const zombieBtn = menuBtn('skull', t('menu.zombieTitle'), t('menu.zombieSub'), openZombieSheet, 'sk-menu-btn--wide sk-menu-btn--zombie', 'HORDE');
-  const shopBtn = menuBtn('armory', t('menu.shop'), t('menu.shopSub'), () => start('menu:shop'), 'sk-menu-btn--sub', 'ARMORY');
+  zombieBtn.iconBox.append(h('span', { class: 'sk-gas', 'aria-hidden': 'true' },
+    ...GAS.map(([x, s, d, dx, c]) => h('i', { style: `--x:${x}px;--s:${s}px;--d:${d};--dx:${dx}px;--c:${c}` }))));
+  zombieBtn.el.append(h('span', { class: 'sk-zombie-peek', 'aria-hidden': 'true' },
+    h('span', { class: 'z' }, zombieFace(0)), h('span', { class: 'z' }, zombieFace(1))));
+  const shopBtn = menuBtn('armory', t('menu.shop'), t('menu.shopSub'), () => start('menu:shop'), 'sk-menu-btn--sub sk-menu-btn--shop', 'ARMORY');
+  for (const k of ['rifle', 'grenade', 'knife']) shopBtn.iconBox.append(uiIcon(k, 'sk-arm sk-arm--' + k));
   const settingsBtn = menuBtn('gear', t('menu.settings'), t('menu.settingsSub'), () => {
     settingsPanel.refresh();
     modal.open(settingsPanel.el);
-  }, 'sk-menu-btn--sub', 'SETUP');
-  const controlsBtn = menuBtn('keys', t('menu.controls'), document.documentElement.classList.contains('pc-touch') ? t('menu.controlsSubTouch') : t('menu.controlsSub'), () => modal.open(controlsPanel.el), 'sk-menu-btn--sub', 'KEYS');
+  }, 'sk-menu-btn--sub sk-menu-btn--setup', 'SETUP');
+  const controlsBtn = menuBtn('keys', t('menu.controls'), document.documentElement.classList.contains('pc-touch') ? t('menu.controlsSubTouch') : t('menu.controlsSub'), () => modal.open(controlsPanel.el), 'sk-menu-btn--sub sk-menu-btn--keys', 'KEYS');
+  controlsBtn.iconBox.append(svg('svg', { viewBox: '0 0 24 24', class: 'sk-keys-lit', 'aria-hidden': 'true', focusable: 'false' },
+    ...KEYS_LIT.map(([x, y, width, height]) => svg('rect', { x, y, width, height, rx: 0.4,
+      style: `--t:${(0.8 + Math.random() * 0.9).toFixed(2)}s;--d:${(-Math.random() * 1.5).toFixed(2)}s` }))));
+  // 기록: 넓은 화면에서 숨기는 요원 기록 패널 대신 요원 기록부(마이페이지)를 연다
+  const recordBtn = menuBtn('file', t('menu.record'), t('menu.recordSub'), () => start('menu:mypage'), 'sk-menu-btn--sub sk-menu-btn--record', 'RECORD');
+  recordBtn.iconBox.replaceChildren(folderIcon());
   const feedbackBtn = menuBtn('mail', t('menu.feedback'), FEEDBACK_SUB, () => {
     feedbackPanel.refresh();
     modal.open(feedbackPanel.el);
-  }, 'sk-menu-btn--sub', 'COMMS');
+  }, 'sk-menu-btn--sub sk-menu-btn--feedback', 'COMMS');
   const multiNote = h('p', { class: 'sk-menu-note', role: 'status' });
 
-  // ---------- 가운데 무대: 3D 대원을 올릴 자리(나중에 캔버스를 operatorStage에 붙인다) ----------
+  // ---------- 무대: game/lobby-battle.js가 전투 장면 캔버스를 operatorStage에 붙인다 ----------
   const stageName = h('b', { class: 'sk-cmd-stage-name' });
   const stageUnit = h('span', { class: 'sk-cmd-stage-unit sk-mono' });
   const operatorStage = h('div', { class: 'sk-operator-stage', 'data-operator-stage': '', 'aria-hidden': 'true' },
@@ -203,7 +279,8 @@ export function createMenu(ctx) {
         h('div', { class: 'sk-cmd-sys' }, live, h('span', { class: 'sk-cmd-sep', text: '//', 'aria-hidden': 'true' }),
           h('span', { text: REGION }), h('span', { class: 'sk-cmd-sep', text: '//', 'aria-hidden': 'true' }), clock),
         h('div', { class: 'sk-brand' },
-          h('h1', { class: 'sk-brand-title', text: loc(BRAND, 'name') }),
+          h('span', { class: 'sk-brand-kicker', text: 'ZOMBIE HORDE · TACTICAL SHOOTER', 'aria-hidden': 'true' }),
+          brandTitle(loc(BRAND, 'name')),
           h('span', { class: 'sk-brand-en sk-mono', text: `${BRAND.nameEn} // COMMAND`, 'aria-hidden': 'true' })),
         h('section', { class: 'sk-player', 'aria-label': t('menu.operatorAria') },
           h('span', { class: 'sk-name-ico' }, uiIcon('user')),
@@ -215,7 +292,7 @@ export function createMenu(ctx) {
           h('p', { class: 'sk-kicker sk-kicker-dim', text: 'OPERATIONS' }),
           sandboxBtn.el, zombieBtn.el,
           h('p', { class: 'sk-kicker sk-kicker-dim', text: 'SUPPORT' }),
-          shopBtn.el, settingsBtn.el, controlsBtn.el, feedbackBtn.el)),
+          shopBtn.el, settingsBtn.el, controlsBtn.el, recordBtn.el, feedbackBtn.el)),
       stage,
       dossier,
       multiNote),
@@ -253,6 +330,7 @@ export function createMenu(ctx) {
     if (profile) points.set(profile.points);
     renderDossier(profile);
     myPageBtn.hidden = !ctx.account;
+    recordBtn.el.hidden = !ctx.account;
     shopBtn.el.hidden = !ctx.account;
     // 건의는 온라인 서버로만 간다
     feedbackBtn.el.hidden = !ctx.account || !ctx.account.remoteEnabled;
@@ -261,7 +339,7 @@ export function createMenu(ctx) {
     const block = multiBlock(p);
     multiBtn.el.disabled = !!block;
     multiBtn.el.classList.toggle('is-locked', !!block);
-    multiBtn.iconBox.replaceChildren(uiIcon(block ? 'lock' : 'globe'));
+    multiBtn.iconBox.replaceChildren(...(block ? [uiIcon('lock')] : [uiIcon('globe'), globeFlow()]));
     setText(multiBtn.subEl, block ? UNAVAILABLE : MULTI_SUB);
     setText(liveText, block ? t('menu.offline') : t('menu.live'));
     el.classList.toggle('is-offline', !!block);

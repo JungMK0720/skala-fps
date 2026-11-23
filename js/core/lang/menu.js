@@ -36,6 +36,8 @@ export default {
   'menu.controlsSub': ['키 배치·이동 기술', 'Keybinds · movement'],
   'menu.controlsSubTouch': ['터치 조작·이동', 'Touch controls · movement'],
   'menu.feedback': ['건의하기', 'Feedback'],
+  'menu.record': ['기록', 'Record'],
+  'menu.recordSub': ['전적·요원 기록부', 'Stats · service record'],
   'menu.dossierEmpty': ['이 기기에 저장된 요원 기록이 없어요.', 'No operator record on this device.'],
   'menu.myPage': ['요원 기록부', 'Service Record'],
   'menu.dossier': ['요원 기록', 'Dossier'],

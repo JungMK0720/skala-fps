@@ -17,7 +17,7 @@
 import { createUI } from '../ui/index.js';
 import { WEAPONS } from '../weapons/defs.js';
 import { createAvatarPortraits } from '../engine/avatars.js';
-import { createOperatorPreview } from '../engine/operator-preview.js';
+import { createLobbyBattle } from './lobby-battle.js';
 import { createWorld, setWorldContext } from './world.js';
 import { createPractice, createPracticeSetup } from './practice.js';
 import { wirePlatform } from '../platform/wire.js';
@@ -175,10 +175,13 @@ export async function install(ctx) {
     ui.setAvatarArt(art);
     portraits.ready.then(() => ui.setAvatarArt(art), () => { /* 모델 오류는 맵 불러오기가 화면에 알린다 */ });
   }
-  // 작전 지휘소 가운데 무대: 장착한 대원을 작은 전용 렌더러로 돌려 보인다(블루 팀 색). 대원은 메뉴 캡션과 같은 data-avatar를 따라간다
-  const stagePreview = ctx.renderer && typeof ui.operatorStage === 'function'
-    ? createOperatorPreview({ container: ui.operatorStage(), settings: ctx.settings, team: 'owner' })
-    : null;
+  // 작전 지휘소 무대(넓은 화면에서는 메뉴 뒤 전체 배경): 휴게소 맵의 전투 장면을 전용 렌더러로 되풀이한다. 마지막 생존자는 메뉴 캡션과 같은 data-avatar를 따라간다
+  let stageBattle = null, stageGone = false;
+  if (ctx.renderer && typeof ui.operatorStage === 'function') {
+    createLobbyBattle({ container: ui.operatorStage(), settings: ctx.settings, preferLow: !!(ctx.flags && ctx.flags.touch), team: 'owner' })
+      .then((b) => { if (stageGone) b.stop(); else stageBattle = b; },
+        (err) => console.warn('[lobby-battle] 배경 장면을 띄우지 못해 빈 무대를 그대로 둔다', err && err.message));
+  }
   const world = await createWorld({ ctx, ui });
   const practice = createPractice({ ctx, world, ui });
   // 시험용(&debug=1에서만): window.__skalafps.practice.run 으로 연습장 판 상태(배틀로얄 royale 등)를 읽는다
@@ -284,14 +287,15 @@ export async function install(ctx) {
 
   return {
     provides: ['weapons', 'menu', 'hud'],
-    ui, world, practice, notices, stagePreview,
+    ui, world, practice, notices,
     dispose() {
       offs.forEach((o) => { try { o(); } catch (err) { /* ignore */ } });
       offs.length = 0;
       notices.dispose();
       toast.dispose();
       setup.dispose();
-      if (stagePreview) stagePreview.dispose();
+      stageGone = true;
+      if (stageBattle) { stageBattle.stop(); stageBattle = null; }
       if (portraits) portraits.dispose();
       if (practice.active) { try { practice.exit(); } catch (err) { /* ignore */ } }
       multi.close();

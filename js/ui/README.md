@@ -45,7 +45,7 @@ ui.show(screen, props)    // 보이기. props를 통째로 교체(생략하면 �
 ui.hide(screen)
 ui.update(screen, props)  // 부분 갱신(기존 props에 합침)
 ui.isVisible(screen) → bool
-ui.operatorStage() → HTMLElement  // 메뉴 가운데 3D 대원 무대(.sk-operator-stage, data-operator-stage). 3D 미리 보기 캔버스를 이 안에 붙이면 빈 무대 그림(격자·받침대·스캔 선)이 숨는다
+ui.operatorStage() → HTMLElement  // 메뉴 무대(.sk-operator-stage, data-operator-stage). game/lobby-battle.js가 전투 장면 캔버스를 붙이면 빈 무대 그림(격자·받침대·스캔 선)이 숨는다
 
 ui.hud.set({ hp, ammo, reserve, slot, slots, spread, roundTime, score, alive, ... })  // 매 프레임 호출해도 됨
 ui.hud.hitmarker(head, kill?, opts?)
@@ -130,7 +130,8 @@ document.addEventListener('pointerlockchange', () => {
 ```js
 { name?, multiDisabled? }
 ```
-- 화면 구성(작전 지휘소, docs/PRODUCT_PLAN.md 5.2): 맨 위 상태 줄(● 운영 중 // 서울 // 세계 표준시 `HH:MMZ`, 닉네임, 포인트), 왼쪽 레일(연습장·좀비 물량 막기·무기고·설정·조작법·건의하기), 가운데 3D 대원 무대(`ui.operatorStage()`), 오른쪽 요원 기록(전적 6칸 + 요원 기록부 버튼), 아래 출격 버튼(멀티플레이).
+- 화면 구성(작전 지휘소, docs/PRODUCT_PLAN.md 5.2): 상태 줄(● 운영 중 // 서울 // 세계 표준시 `HH:MMZ`, 게임 제목, 닉네임, 포인트), 레일(연습장·좀비 물량 막기·무기고·설정·조작법·기록·건의하기), 무대(`ui.operatorStage()`, 휴게소 맵 전투 장면), 요원 기록(전적 6칸 + 요원 기록부 버튼), 출격 버튼(멀티플레이).
+  넓은 화면(1101px 이상, 높이 521px 이상)에서는 무대가 메뉴 뒤 전체 배경이고, 제목은 왼쪽 위 큰 로고, 출격 버튼·레일은 왼쪽 아래, 운영 상태는 오른쪽 아래다. 요원 기록 패널은 숨기고 '기록' 버튼(계정이 있을 때)이 요원 기록부를 연다.
 - 닉네임은 계정의 것을 보여 줍니다. `name`은 계정에 닉네임이 없을 때(게이트를 건너뛴 시험 등) 대신 보여 주는 값입니다. 닉네임 입력칸은 없습니다. 처음 정하는 곳은 닉네임 게이트, 바꾸는 곳은 요원 기록부입니다.
 - 상태 줄과 요원 기록은 계정이 바뀌면 `ui.refreshAccount()`로 갱신됩니다. 멀티플레이를 못 쓰면 상태 줄이 '오프라인'이 됩니다.
 - 멀티플레이는 `account.remoteEnabled`가 false이면 꺼지고 사유를 보여 줍니다. `multiDisabled`가 문자열이면 그 사유로 끕니다.
