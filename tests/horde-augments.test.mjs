@@ -3,9 +3,11 @@
  * Author: Minkyu Jung
  * Purpose: QA 요청 증강 묶음 시험. 수류탄 폭심 1000, 무제한 관통, 머리 피해 2배, 재장전 시간 −50%(두 번이면 재장전 없음), 방패 칼,
  *          공중 강타(+500%), 특이점포(좀비를 한 점으로 끌어당김), 기본 무기 변경 증강 삭제, 원거리 좀비 20스테이지부터를 three.js 없이 확인한다.
+ *          docs/AUGMENTS.md에 적은 카드 수가 cards.js와 같은지도 본다.
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { CARDS, computePerks, perkMaxHp, makeOffer, cardById, cardAvailable } from '../js/game/horde/cards.js';
 import { HORDE, zombieMix, ZOMBIE_TYPES, frostSlowMs, hordeAmmo } from '../js/game/horde/rules.js';
 import { createHorde, zombieHitDamage, nadeDamage } from '../js/game/horde/director.js';
@@ -679,5 +681,20 @@ describe('특수 무기 후속 증강 · 오버킬 · 화살비 · 치유 저격
     P1.cards = []; P1.perks = computePerks([]);
     step(d, Math.ceil(800 / STEP));
     assert.equal(heal('body')[0].reason, 'bad_weapon');
+  });
+});
+
+describe('증강 문서(docs/AUGMENTS.md)', () => {
+  test('문서에 적은 카드 수(전체·제안·빠짐)가 cards.js와 같다', () => {
+    const doc = readFileSync(new URL('../docs/AUGMENTS.md', import.meta.url), 'utf8');
+    const m = doc.match(/카드는 모두 (\d+)장이다\. 제안에 나오는 것은 (\d+)장이고, 빠진 (\d+)장/);
+    assert.ok(m, "'카드는 모두 N장이다. 제안에 나오는 것은 N장이고, 빠진 N장' 문장이 있어야 한다");
+    const [total, offered, retired] = m.slice(1).map(Number);
+    const retiredNow = CARDS.filter((c) => c.retired).length;
+    assert.deepEqual(
+      { total, offered, retired },
+      { total: CARDS.length, offered: CARDS.length - retiredNow, retired: retiredNow },
+      '카드를 더하거나 뺐으면 docs/AUGMENTS.md의 카드 수도 고친다'
+    );
   });
 });
